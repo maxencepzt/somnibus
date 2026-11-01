@@ -7,18 +7,17 @@ export const DEFAULT_MODES: readonly TransitMode[] = ['metro', 'rer', 'train', '
 export interface RouteDescriptor {
   readonly routeType: string;
   readonly shortName: string;
-  readonly longName: string;
 }
 
 const RER_SHORT_NAME = /^[A-E]$/;
-const RER_LONG_NAME = /\bRER\b/i;
 
 /**
  * Associe un route_type GTFS (de base ou étendu) à un mode Somnibus, ou `null` pour un mode ignoré.
  *
  * - 0 / 9xx tram → tram ; 1 / 4xx métro → metro ; 3, 11 / 7xx, 8xx bus et trolleybus → bus.
- * - 2 / 1xx rail : RER si route_short_name vaut A à E ou si le nom long contient « RER »,
- *   sinon train (Transilien, TER).
+ * - 2 / 1xx rail : RER si route_short_name vaut exactement A à E, sinon train (Transilien, TER,
+ *   et trams-trains publiés en rail). Les trams-trains (T4, T11, T12, T13) suivent leur route_type :
+ *   0 → tram, 2 → train.
  * - Funiculaire (7, 14xx), téléphérique (6, 13xx), bateau (4, 12xx), tram à câble (5) : ignorés.
  *   Le funiculaire de Montmartre ne dessert que deux stations en 90 s : aucun intérêt pour un réveil.
  */
@@ -29,8 +28,7 @@ export function classifyRoute(route: RouteDescriptor): TransitMode | null {
   if (type === 1 || (type >= 400 && type < 500)) return 'metro';
   if (type === 3 || type === 11 || (type >= 700 && type < 900)) return 'bus';
   if (type === 2 || (type >= 100 && type < 200)) {
-    const isRer = RER_SHORT_NAME.test(route.shortName.trim()) || RER_LONG_NAME.test(route.longName);
-    return isRer ? 'rer' : 'train';
+    return RER_SHORT_NAME.test(route.shortName.trim()) ? 'rer' : 'train';
   }
   return null;
 }

@@ -16,16 +16,18 @@ describe('classifyRoute', () => {
     ['700', '91', 'bus'],
     ['11', '', 'bus'],
   ] as const)('maps route_type %s (%s) to %s', (type, short, mode) => {
-    expect(classifyRoute({ routeType: type, shortName: short, longName: '' })).toBe(mode);
+    expect(classifyRoute({ routeType: type, shortName: short })).toBe(mode);
   });
 
-  it('recognizes a RER from its long name when the short name is unusual', () => {
-    expect(classifyRoute({ routeType: '2', shortName: 'B ', longName: '' })).toBe('rer');
-    expect(classifyRoute({ routeType: '2', shortName: '', longName: 'RER D' })).toBe('rer');
+  it('only looks at the short name to tell a RER from a train', () => {
+    expect(classifyRoute({ routeType: '2', shortName: 'B ' })).toBe('rer');
+    expect(classifyRoute({ routeType: '2', shortName: 'RER D' })).toBe('train');
+    expect(classifyRoute({ routeType: '2', shortName: 'T4' })).toBe('train');
+    expect(classifyRoute({ routeType: '0', shortName: 'T4' })).toBe('tram');
   });
 
   it.each(['7', '1400', '6', '4', '5', 'x', ''])('ignores route_type %p', (type) => {
-    expect(classifyRoute({ routeType: type, shortName: '', longName: '' })).toBeNull();
+    expect(classifyRoute({ routeType: type, shortName: '' })).toBeNull();
   });
 });
 

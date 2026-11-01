@@ -4,20 +4,37 @@ import { join } from 'node:path';
 import { validateNetwork } from '../../../src/domain/network/validate';
 import { createZip } from '../test-utils/zip';
 import { IDFM_GTFS_SOURCE } from './attribution';
-import { buildNetwork } from './build';
+import { buildNetwork, type BuildOptions } from './build';
 import { DEFAULT_MODES } from './modes';
 import { openGtfsSource, type GtfsSource } from './source';
 
 const MINI = join(__dirname, '../../../fixtures/gtfs-mini');
 const GENERATED_AT = '2026-11-01T00:00:00.000Z';
 
-async function buildFrom(source: GtfsSource, modes = DEFAULT_MODES) {
+async function buildFrom(source: GtfsSource, options: Partial<BuildOptions> = {}) {
   try {
-    return await buildNetwork(source, { modes, generatedAt: GENERATED_AT });
+    return await buildNetwork(source, {
+      modes: DEFAULT_MODES,
+      generatedAt: GENERATED_AT,
+      minTrips: 1,
+      ...options,
+    });
   } finally {
     await source.close();
   }
 }
+
+const shuffledStopTimes = async () => {
+  // Les lignes de stop_times triées par stop_sequence puis trip_id : les voyages sont entrelacés.
+  const [header, ...rows] = (await readFile(join(MINI, 'stop_times.txt'), 'utf8'))
+    .trim()
+    .split('\n');
+  const key = (row: string) => {
+    const [trip, , , , sequence] = row.split(',');
+    return `${(sequence ?? '').padStart(3, '0')}|${trip}`;
+  };
+  return [header, ...rows.sort((a, b) => (key(a) < key(b) ? -1 : 1))].join('\n') + '\n';
+};
 
 const station = (id: string, name: string, lat: number, lon: number) => ({
   id,
@@ -44,7 +61,7 @@ describe('buildNetwork on the mini GTFS', () => {
         'IDFM:70011': station('IDFM:70011', 'Parc', 48.9, 2.5),
         'IDFM:70012': station('IDFM:70012', 'Mitry', 48.97, 2.62),
         'IDFM:70013': station('IDFM:70013', 'Gare du Nord', 48.88, 2.355),
-        'IDFM:70014': station('IDFM:70014', 'Châtelet', 48.8616, 2.3471),
+        'IDFM:70014': station('IDFM:70014', 'Châtelet', 48.8617, 2.3472),
         'IDFM:70015': station('IDFM:70015', 'Robinson', 48.78, 2.28),
       },
       lines: [
@@ -130,7 +147,7 @@ describe('buildNetwork on the mini GTFS', () => {
               headsign: 'Meaux',
               stationIds: ['IDFM:70013', 'IDFM:3101'],
               segmentSeconds: [1500],
-              tripCount: 1,
+              tripCount: 2,
             },
           ],
         },
@@ -162,15 +179,82 @@ describe('buildNetwork on the mini GTFS', () => {
     expect(stats).toEqual({
       routesByMode: { metro: 1, rer: 1, train: 1, tram: 1, bus: 0 },
       ignoredRoutes: 2,
-      selectedTrips: 13,
-      stopTimeRows: 51,
-      unknownStops: 0,
-      aggregate: { shortTrips: 0, negativeSegments: 0, fallbackSegments: 0, clampedSegments: 1 },
+      selectedTrips: 16,
+      stopTimeRows: 59,
+      passThroughRows: 1,
+      stopTimesUnsorted: false,
+      malformedRows: {},
+      droppedTrips: { unknownStop: 0, badSequence: 1, withoutStopTimes: 1 },
+      aggregate: {
+        aggregatedTrips: 13,
+        shortTrips: 0,
+        loopTrips: 1,
+        negativeSegments: 0,
+        longObservations: 1,
+        fallbackSegments: 0,
+        clampedSegments: 1,
+        longSegmentPatterns: 0,
+        rarePatterns: 0,
+        rarePatternTrips: 0,
+        terminusHeadsigns: 2,
+      },
+      stationsWithQuayPosition: 1,
+      sourceWarnings: [],
     });
   });
 
+  it('drops rare patterns with the default --min-trips, keeping one per direction', async () => {
+    const source = await openGtfsSource(MINI);
+    const { network, stats } = await buildNetwork(source, {
+      modes: DEFAULT_MODES,
+      generatedAt: GENERATED_AT,
+    });
+    await source.close();
+    const rer = network.lines.find((l) => l.shortName === 'B');
+    expect(rer?.patterns.map((p) => [p.id, p.tripCount])).toEqual([
+      ['IDFM:C01743:0:0', 2],
+      ['IDFM:C01743:1:0', 1],
+    ]);
+    expect(stats.aggregate).toMatchObject({ rarePatterns: 2, rarePatternTrips: 2 });
+    expect(validateNetwork(network).ok).toBe(true);
+  });
+
+  it('reads stop_times.txt in memory when it is not grouped by trip, with the same result', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'somnibus-test-'));
+    try {
+      for (const name of await readdir(MINI)) {
+        await writeFile(join(dir, name), await readFile(join(MINI, name)));
+      }
+      await writeFile(join(dir, 'stop_times.txt'), await shuffledStopTimes());
+      const messages: string[] = [];
+      const shuffled = await buildFrom(await openGtfsSource(dir), {
+        onProgress: (m) => messages.push(m),
+      });
+      const sorted = await buildFrom(await openGtfsSource(MINI));
+      expect(JSON.stringify(shuffled.network)).toBe(JSON.stringify(sorted.network));
+      expect(shuffled.stats).toEqual({ ...sorted.stats, stopTimesUnsorted: true });
+      expect(messages).toContain(
+        "stop_times.txt n'est pas groupé par trip_id : seconde lecture, en mémoire",
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('can be told to read stop_times.txt in memory from the start', async () => {
+    const messages: string[] = [];
+    const inMemory = await buildFrom(await openGtfsSource(MINI), {
+      unsorted: true,
+      onProgress: (m) => messages.push(m),
+    });
+    const streamed = await buildFrom(await openGtfsSource(MINI));
+    expect(JSON.stringify(inMemory.network)).toBe(JSON.stringify(streamed.network));
+    expect(inMemory.stats).toEqual(streamed.stats);
+    expect(messages).toContain('stop_times.txt (lecture en mémoire des voyages retenus)');
+  });
+
   it('includes buses on demand', async () => {
-    const { network } = await buildFrom(await openGtfsSource(MINI), ['bus']);
+    const { network } = await buildFrom(await openGtfsSource(MINI), { modes: ['bus'] });
     expect(network.lines.map((l) => [l.shortName, l.mode])).toEqual([['42', 'bus']]);
     expect(Object.keys(network.stations)).toEqual(['IDFM:4001', 'IDFM:4002']);
     expect(network.lines[0]?.patterns[0]?.segmentSeconds).toEqual([300]);
@@ -229,21 +313,6 @@ describe('buildNetwork on the mini GTFS', () => {
       expect(network.source.feedVersion).toBeUndefined();
     });
 
-    it('refuses stop_times.txt not grouped by trip', async () => {
-      const header = 'trip_id,arrival_time,departure_time,stop_id,stop_sequence\n';
-      await expect(
-        buildFrom(
-          await feed({
-            'stop_times.txt':
-              header +
-              'M0a,08:00:00,08:00:00,IDFM:1001,1\n' +
-              'M0b,09:00:00,09:00:00,IDFM:1001,1\n' +
-              'M0a,08:01:00,08:01:00,IDFM:1003,2\n',
-          }),
-        ),
-      ).rejects.toThrow("stop_times.txt n'est pas groupé par trip_id (le voyage M0a");
-    });
-
     it('drops a trip referencing an unknown stop and counts it', async () => {
       const header = 'trip_id,arrival_time,departure_time,stop_id,stop_sequence\n';
       const { network, stats } = await buildFrom(
@@ -256,13 +325,30 @@ describe('buildNetwork on the mini GTFS', () => {
             'M0b,09:01:00,09:01:00,IDFM:1003,2\n',
         }),
       );
-      expect(stats.unknownStops).toBe(1);
+      expect(stats.droppedTrips).toEqual({ unknownStop: 1, badSequence: 0, withoutStopTimes: 14 });
+      expect(stats.aggregate.aggregatedTrips).toBe(1);
       expect(network.lines[0]?.patterns.map((p) => p.tripCount)).toEqual([1]);
+    });
+
+    it('drops trips whose station and quay both lack coordinates', async () => {
+      const stops = (await readFile(join(MINI, 'stops.txt'), 'utf8')).replace(
+        'IDFM:2014,Châtelet quai,48.8617,2.3472,0,IDFM:70014',
+        'IDFM:2014,Châtelet quai,,,0,IDFM:70014',
+      );
+      const { network, stats } = await buildFrom(await feed({ 'stops.txt': stops }));
+      expect(network.stations['IDFM:70014']).toBeUndefined();
+      expect(stats.droppedTrips.unknownStop).toBe(4);
+    });
+
+    it('counts rows with a wrong number of columns', async () => {
+      const trips = (await readFile(join(MINI, 'trips.txt'), 'utf8')) + 'IDFM:C01999,S1\n';
+      const { stats } = await buildFrom(await feed({ 'trips.txt': trips }));
+      expect(stats.malformedRows).toEqual({ 'trips.txt': 1 });
     });
 
     it('uses a stop as its own station when its parent is missing', async () => {
       const stops = (await readFile(join(MINI, 'stops.txt'), 'utf8')).replace(
-        'IDFM:70014,Châtelet,48.8616,2.3471,1,\n',
+        'IDFM:70014,Châtelet,,,1,\n',
         '',
       );
       const { network } = await buildFrom(await feed({ 'stops.txt': stops }));
