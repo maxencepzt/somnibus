@@ -1,18 +1,24 @@
 Pod::Spec.new do |s|
   s.name           = 'SomnibusNative'
   s.version        = '1.0.0'
-  s.summary        = 'A sample project summary'
-  s.description    = 'A sample project description'
-  s.author         = ''
-  s.homepage       = 'https://docs.expo.dev/modules/'
+  s.summary        = 'Somnibus native layer: trip tracking, geofencing, alarm playback, vibration, AlarmKit safety net.'
+  s.description    = 'Local Expo module for Somnibus (iOS part). Architecture: docs/ios-native.md.'
+  s.author         = 'Somnibus'
+  s.homepage       = 'https://github.com/maxencepzt/somnibus'
+  # AlarmKit n'existe qu'à partir d'iOS 26 : pas de cible plus ancienne, pas de tvOS.
   s.platforms      = {
-    :ios => '16.4',
-    :tvos => '16.4'
+    :ios => '26.0'
   }
   s.source         = { git: '' }
   s.static_framework = true
+  # Mode de langage Swift 5, comme les modules Expo officiels (expo-haptics, expo-file-system) :
+  # la concurrence est gérée explicitement (@MainActor, verrous) sans les erreurs strictes de Swift 6.
+  s.swift_version  = '5.9'
 
   s.dependency 'ExpoModulesCore'
+
+  s.frameworks = 'UIKit', 'CoreLocation', 'AVFoundation', 'CoreHaptics', 'AudioToolbox',
+                 'UserNotifications', 'AlarmKit', 'ActivityKit', 'SwiftUI'
 
   # Swift/Objective-C compatibility
   s.pod_target_xcconfig = {
