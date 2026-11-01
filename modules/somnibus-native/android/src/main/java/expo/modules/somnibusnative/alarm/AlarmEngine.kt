@@ -20,8 +20,8 @@ import expo.modules.somnibusnative.vibration.VibrationPlayer
 /**
  * Joue un NativeAlarmProgram étape par étape sur le thread principal (Handler), sans JS.
  *
- * - Chaque étape remplace la précédente (son et vibration) ; `stepReached` est émis pour les
- *   étapes d'indice >= 1 (l'étape 0 est couverte par `started`).
+ * - Chaque étape remplace la précédente (son et vibration) ; `stepReached` est émis pour chaque
+ *   étape, y compris l'étape 0 juste après `started` (même comportement qu'iOS).
  * - Perte des écouteurs (AudioDeviceCallback, ACTION_AUDIO_BECOMING_NOISY, routage MediaPlayer
  *   vers le haut-parleur, ou absence d'écouteurs au moment d'une étape 'headphones') : coupure
  *   immédiate du son, lecture de `onHeadphonesLost`, émission `headphonesLost`, et plus aucun son
@@ -143,7 +143,7 @@ class AlarmEngine private constructor(private val isMain: Boolean) {
       }
     }
 
-    if (isMain && index > 0 && isPlaying) {
+    if (isMain && isPlaying) {
       SomnibusEvents.emitAlarmEvent(NativeAlarmEvent.stepReached(index, AppState.now()))
     }
   }

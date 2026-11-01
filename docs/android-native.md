@@ -30,7 +30,7 @@ Toute la logique est dans des singletons natifs qui fonctionnent sans runtime JS
 `AlarmEngine` joue un `NativeAlarmProgram` sur le thread principal avec un `Handler`, sans repasser par JS :
 
 - l'étape 0 est appliquée immédiatement, les suivantes à `afterMs` ; chaque étape remplace la précédente (son et vibration ; `null` coupe) ;
-- événements `onAlarmEvent` : `started` au départ, `stepReached` pour les étapes d'indice 1 et plus (l'étape 0 est couverte par `started`), `headphonesLost`, `stopped` ;
+- événements `onAlarmEvent` : `started` au départ, `stepReached` pour chaque étape, y compris l'étape 0 juste après `started` (comme sur iOS), `headphonesLost`, `stopped` ;
 - deux instances : `main` (alarme réelle : notification, événements, état persisté) et `preview` (aperçus des réglages : ni notification ni événement).
 
 Vibration : chaque segment donne une durée et une amplitude `amplitude × intensity`, convertie en 1..255 (0 = pause). Sans `hasAmplitudeControl()`, toute amplitude non nulle vaut 255. `repeat` boucle le motif (index 0). Attributs d'alarme : `VibrationAttributes.USAGE_ALARM` sur Android 13+, `AudioAttributes.USAGE_ALARM` avant ; `VibratorManager.defaultVibrator` sur Android 12+.
@@ -99,7 +99,7 @@ AlarmManager et la Geofencing API oublient tout au redémarrage. `BootReceiver` 
 
 ### Filet n° 3
 
-`scheduleSafetyNet(atMs, title, body)` utilise `AlarmManager.setAlarmClock` (exact, icône réveil dans la barre d'état). Sur Android 12+, rejet `ERR_EXACT_ALARM_DENIED` si `canScheduleExactAlarms()` est faux. Au déclenchement, `SafetyNetReceiver` joue le programme du trajet persisté (titre et texte du filet), ou une vibration seule s'il n'y a plus de trajet, et émet `onNativeAlarm({ source: 'safetyNet' })`. Il ne sonne pas si une alarme a déjà sonné pour ce trajet. `cancelSafetyNet` est idempotent ; `stopTrip` annule aussi le filet.
+`scheduleSafetyNet(atMs, title, body)` utilise `AlarmManager.setAlarmClock` (exact, icône réveil dans la barre d'état). Rejets : `ERR_SAFETY_NET_IN_PAST` si l'heure est passée (comme iOS), `ERR_EXACT_ALARM_DENIED` sur Android 12+ si `canScheduleExactAlarms()` est faux. Au déclenchement, `SafetyNetReceiver` joue le programme du trajet persisté (titre et texte du filet), ou une vibration seule s'il n'y a plus de trajet, et émet `onNativeAlarm({ source: 'safetyNet' })`. Il ne sonne pas si une alarme a déjà sonné pour ce trajet. `cancelSafetyNet` est idempotent ; `stopTrip` annule aussi le filet.
 
 ### Banc d'essai
 

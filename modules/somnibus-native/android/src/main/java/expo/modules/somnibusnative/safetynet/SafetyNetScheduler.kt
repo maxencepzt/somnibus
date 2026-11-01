@@ -38,6 +38,10 @@ object SafetyNetScheduler {
   /** Remplace un filet existant. @throws SomnibusError */
   fun schedule(context: Context, atMs: Long, title: String, body: String) {
     val ctx = context.applicationContext
+    if (atMs <= System.currentTimeMillis()) {
+      // Même code qu'iOS : une heure passée est une erreur d'appel, pas un déclenchement immédiat.
+      throw SomnibusError("ERR_SAFETY_NET_IN_PAST", "L'heure du filet est déjà passée.")
+    }
     if (!PermissionChecks.canScheduleExactAlarms(ctx)) {
       throw SomnibusError(
         "ERR_EXACT_ALARM_DENIED",
