@@ -1,17 +1,44 @@
-import { router } from 'expo-router';
+import { Redirect, router, useFocusEffect } from 'expo-router';
+import { useCallback } from 'react';
+import { Alert } from 'react-native';
 
-import { useHomePreview } from '@/ui/preview/useHomePreview';
+import { usePreferences } from '@/state';
+import { useHomeViewModel } from '@/ui/connected/useHomeViewModel';
 import { HomeScreen } from '@/ui/screens/HomeScreen';
+import { PreflightSheet } from '@/ui/screens/PreflightSheet';
+
+function Home() {
+  const { launcher, refreshPermissions, removeFavorite, favoriteName, ...vm } = useHomeViewModel({
+    onOpenAlarmSettings: () => router.push('/settings/alarm'),
+  });
+
+  useFocusEffect(
+    useCallback(() => {
+      void refreshPermissions();
+    }, [refreshPermissions]),
+  );
+
+  return (
+    <>
+      <HomeScreen
+        {...vm}
+        onFavoriteOptions={(id) =>
+          Alert.alert(favoriteName(id), undefined, [
+            { text: 'Supprimer', style: 'destructive', onPress: () => removeFavorite(id) },
+            { text: 'Annuler', style: 'cancel' },
+          ])
+        }
+        onNewTrip={() => router.push('/trip/line')}
+        onOpenSettings={() => router.push('/settings')}
+        onFixPermission={() => router.push('/onboarding')}
+      />
+      <PreflightSheet {...launcher.sheet} />
+    </>
+  );
+}
 
 export default function HomeRoute() {
-  const vm = useHomePreview();
-  return (
-    <HomeScreen
-      {...vm}
-      onStartFavorite={() => router.push('/trip/active')}
-      onNewTrip={() => router.push('/trip/line')}
-      onOpenSettings={() => router.push('/settings')}
-      onFixPermission={() => router.push('/onboarding')}
-    />
-  );
+  const preferences = usePreferences();
+  if (!preferences.isOnboardingDone()) return <Redirect href="/onboarding" />;
+  return <Home />;
 }

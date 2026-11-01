@@ -35,6 +35,8 @@ export interface TripSummaryScreenProps {
   readonly canSaveAsFavorite?: boolean | undefined;
   /** Erreur de planification à montrer (ex. départ trop loin). */
   readonly error?: string | null | undefined;
+  /** Message après un départ refusé (sans bloquer le bouton : on peut réessayer). */
+  readonly notice?: string | null | undefined;
   readonly onChangeWakeStops: (value: WakeStopsBefore) => void;
   readonly onChangeSaveAsFavorite: (value: boolean) => void;
   readonly onEditOrigin: () => void;
@@ -59,6 +61,7 @@ export function TripSummaryScreen({
   saveAsFavorite,
   canSaveAsFavorite = true,
   error,
+  notice,
   onChangeWakeStops,
   onChangeSaveAsFavorite,
   onEditOrigin,
@@ -156,6 +159,10 @@ export function TripSummaryScreen({
       {blocked ? (
         <Text variant="bodyStrong" color="danger" accessibilityRole="alert">
           {error}
+        </Text>
+      ) : notice !== undefined && notice !== null ? (
+        <Text variant="bodyStrong" color="danger" accessibilityRole="alert">
+          {notice}
         </Text>
       ) : null}
     </Screen>

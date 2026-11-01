@@ -14,6 +14,8 @@ export interface PermissionWarning {
   readonly title: string;
   /** Conséquence, en une phrase. */
   readonly message?: string | undefined;
+  /** `warning` : le réveil ne marchera pas. `info` : il marchera moins bien. Par défaut `warning`. */
+  readonly tone?: 'warning' | 'info' | undefined;
 }
 
 export interface HomeScreenProps {
@@ -25,6 +27,13 @@ export interface HomeScreenProps {
   readonly onNewTrip: () => void;
   readonly onOpenSettings: () => void;
   readonly onFixPermission: () => void;
+  /** Réseau de démonstration embarqué : quelques lignes seulement. */
+  readonly demoNetwork?: boolean | undefined;
+  /** Message après un lancement impossible (position introuvable, trajet impossible…). */
+  readonly message?: string | null | undefined;
+  readonly onDismissMessage?: (() => void) | undefined;
+  /** Un favori est en cours de lancement : on évite les doubles appuis. */
+  readonly busy?: boolean | undefined;
 }
 
 /** Accueil (wireframe 1) : les favoris se lancent en un appui. */
@@ -36,6 +45,10 @@ export function HomeScreen({
   onNewTrip,
   onOpenSettings,
   onFixPermission,
+  demoNetwork = false,
+  message,
+  onDismissMessage,
+  busy = false,
 }: HomeScreenProps) {
   const { spacing } = useTheme();
   const empty = favorites.length === 0;
@@ -53,6 +66,15 @@ export function HomeScreen({
         />
       }
     >
+      {message !== undefined && message !== null ? (
+        <Banner
+          title={message}
+          actionLabel={onDismissMessage !== undefined ? 'Fermer' : undefined}
+          onAction={onDismissMessage}
+          testID="home-message"
+        />
+      ) : null}
+
       {empty ? (
         <View style={{ gap: spacing.sm, paddingTop: spacing.lg }}>
           <Text variant="headline">Endors-toi, on te réveille.</Text>
@@ -68,7 +90,7 @@ export function HomeScreen({
             <FavoriteCard
               key={favorite.id}
               favorite={favorite}
-              onPress={onStartFavorite}
+              onPress={busy ? () => undefined : onStartFavorite}
               onLongPress={onFavoriteOptions}
             />
           ))}
@@ -77,11 +99,20 @@ export function HomeScreen({
 
       {permissionWarning !== null ? (
         <Banner
+          tone={permissionWarning.tone ?? 'warning'}
           title={permissionWarning.title}
           message={permissionWarning.message}
           actionLabel="Corriger"
           actionHint="Ouvre l'étape d'autorisation."
           onAction={onFixPermission}
+        />
+      ) : null}
+
+      {demoNetwork ? (
+        <Banner
+          tone="info"
+          title="Réseau de démonstration"
+          message="Seules quelques lignes sont disponibles dans cette version."
         />
       ) : null}
     </Screen>

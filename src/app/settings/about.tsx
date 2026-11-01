@@ -1,11 +1,11 @@
 import { router } from 'expo-router';
 import { Linking } from 'react-native';
 
-import { useAboutPreview } from '@/ui/preview/useSettingsPreview';
+import { useAboutViewModel } from '@/ui/connected/useAboutViewModel';
 import { AboutScreen } from '@/ui/screens/AboutScreen';
 
 export default function AboutRoute() {
-  const vm = useAboutPreview();
+  const vm = useAboutViewModel();
   return (
     <AboutScreen
       {...vm}

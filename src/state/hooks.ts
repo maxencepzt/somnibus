@@ -1,5 +1,6 @@
 import { useCallback, useState, useSyncExternalStore } from 'react';
 
+import type { TripIssue } from '@/application';
 import {
   createFavorite,
   markFavoriteUsed,
@@ -20,6 +21,15 @@ export function useTripState(): TripState {
   return useSyncExternalStore(
     useCallback((onChange) => trip.subscribe(onChange), [trip]),
     () => trip.getState(),
+  );
+}
+
+/** Incidents du trajet en cours (suivi perdu, filet non programmé…), relus à chaque notification. */
+export function useTripIssues(): readonly TripIssue[] {
+  const { trip } = useServices();
+  return useSyncExternalStore(
+    useCallback((onChange) => trip.subscribe(onChange), [trip]),
+    () => trip.getIssues(),
   );
 }
 

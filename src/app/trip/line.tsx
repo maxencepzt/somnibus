@@ -1,10 +1,10 @@
 import { router } from 'expo-router';
 
-import { useLinePickerPreview } from '@/ui/preview/usePickerPreview';
+import { useLinePickerViewModel } from '@/ui/connected/usePickers';
 import { LinePickerScreen } from '@/ui/screens/LinePickerScreen';
 
 export default function LineRoute() {
-  const vm = useLinePickerPreview();
+  const vm = useLinePickerViewModel();
   return (
     <LinePickerScreen
       {...vm}
