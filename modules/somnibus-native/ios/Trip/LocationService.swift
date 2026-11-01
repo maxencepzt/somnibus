@@ -93,6 +93,7 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
     serviceSession?.invalidate()
     serviceSession = nil
     isRunning = false
+    statusAtStart = nil
     Log.trip.info("Localisation arrêtée")
   }
 

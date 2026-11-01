@@ -73,9 +73,9 @@ final class VibrationStrategy {
     }
     var result: [VibrationDriver] = []
     if let primary = preferred.first(where: { isUsable($0, foreground: foreground) && $0 != .alarmKit }),
-      let driver = driver(for: primary)
+      let primaryDriver = driver(for: primary)
     {
-      result.append(driver)
+      result.append(primaryDriver)
     }
     if preferred.contains(.alarmKit) && (!foreground || result.isEmpty) {
       result.append(alarmKit)
