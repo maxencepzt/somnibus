@@ -16,6 +16,8 @@ import expo.modules.interfaces.permissions.PermissionsStatus
 import expo.modules.somnibusnative.NativePermissionKind
 import expo.modules.somnibusnative.NativePermissionStatus
 import expo.modules.somnibusnative.alarm.AlarmNotifier
+import expo.modules.somnibusnative.core.AppState
+import expo.modules.somnibusnative.core.Notifications
 
 /**
  * Permissions Somnibus.
@@ -50,13 +52,22 @@ class PermissionsGateway(
         }
       NativePermissionKind.NOTIFICATIONS ->
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-          runtimeStatus(ctx, arrayOf(Manifest.permission.POST_NOTIFICATIONS), ::singleResult, callback)
+          runtimeStatus(ctx, arrayOf(Manifest.permission.POST_NOTIFICATIONS), ::singleResult) { result ->
+            callback(withAlarmChannel(ctx, result))
+          }
         } else {
-          callback(if (NotificationManagerCompat.from(ctx).areNotificationsEnabled()) GRANTED else DENIED)
+          callback(withAlarmChannel(ctx, if (NotificationManagerCompat.from(ctx).areNotificationsEnabled()) GRANTED else DENIED))
         }
       else -> callback(specialStatus(ctx, kind))
     }
   }
+
+  /**
+   * Permission accordée mais notifications de l'app ou canal d'alarme désactivés dans les réglages :
+   * l'alarme plein écran ne peut pas s'afficher, on rend `denied`.
+   */
+  private fun withAlarmChannel(ctx: Context, status: String): String =
+    if (status == GRANTED && !Notifications.canPost(ctx)) DENIED else status
 
   /** Accès spéciaux et cas sans dialogue : réponse synchrone. */
   private fun specialStatus(ctx: Context, kind: NativePermissionKind): String =
@@ -81,7 +92,7 @@ class PermissionsGateway(
       NativePermissionKind.BATTERY_OPTIMIZATION ->
         if (PermissionChecks.isIgnoringBatteryOptimizations(ctx)) GRANTED else DENIED
       NativePermissionKind.NOTIFICATIONS ->
-        if (NotificationManagerCompat.from(ctx).areNotificationsEnabled()) GRANTED else DENIED
+        if (Notifications.canPost(ctx)) GRANTED else DENIED
       NativePermissionKind.LOCATION_FOREGROUND, NativePermissionKind.LOCATION_ALWAYS -> DENIED
     }
 
@@ -107,7 +118,9 @@ class PermissionsGateway(
       }
       NativePermissionKind.NOTIFICATIONS ->
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-          askRuntime(ctx, arrayOf(Manifest.permission.POST_NOTIFICATIONS), ::singleResult, callback)
+          askRuntime(ctx, arrayOf(Manifest.permission.POST_NOTIFICATIONS), ::singleResult) { result ->
+            callback(withAlarmChannel(ctx, result))
+          }
         } else if (NotificationManagerCompat.from(ctx).areNotificationsEnabled()) {
           callback(GRANTED)
         } else {
@@ -145,8 +158,14 @@ class PermissionsGateway(
   // Réglages
   // ---------------------------------------------------------------------------
 
-  fun openSettings(kind: NativePermissionKind): Boolean {
-    val ctx = contextProvider() ?: return false
+  enum class OpenResult { OPENED, NO_FOREGROUND_ACTIVITY, UNAVAILABLE }
+
+  /** Activité React seulement si l'app est au premier plan : jamais de réglages ouverts depuis l'arrière-plan. */
+  private fun foregroundActivity(): Activity? = if (AppState.isInForeground) activityProvider() else null
+
+  fun openSettings(kind: NativePermissionKind): OpenResult {
+    val ctx = contextProvider() ?: return OpenResult.UNAVAILABLE
+    val activity = foregroundActivity() ?: return OpenResult.NO_FOREGROUND_ACTIVITY
     val candidates = when (kind) {
       NativePermissionKind.NOTIFICATIONS -> listOf(SettingsIntents.notificationSettings(ctx), SettingsIntents.appDetails(ctx))
       NativePermissionKind.FULL_SCREEN_INTENT ->
@@ -166,7 +185,7 @@ class PermissionsGateway(
       NativePermissionKind.LOCATION_ALWAYS,
       NativePermissionKind.ALARMS -> listOf(SettingsIntents.appDetails(ctx))
     }
-    return SettingsIntents.launchFirst(ctx, activityProvider(), candidates)
+    return if (SettingsIntents.launchFirst(activity, candidates)) OpenResult.OPENED else OpenResult.UNAVAILABLE
   }
 
   /** À appeler quand l'activité React revient au premier plan. */
@@ -184,9 +203,15 @@ class PermissionsGateway(
       pending = null
       status(previous.kind, previous.callback)
     }
+    val activity = foregroundActivity()
+    if (activity == null) {
+      // Impossible de demander sans écran au premier plan : la demande n'a pas eu lieu.
+      callback(NOT_DETERMINED)
+      return
+    }
     val entry = PendingSettings(kind, callback, SystemClock.elapsedRealtime())
     pending = entry
-    if (!SettingsIntents.launchFirst(ctx, activityProvider(), candidates)) {
+    if (!SettingsIntents.launchFirst(activity, candidates)) {
       pending = null
       status(kind, callback)
     }

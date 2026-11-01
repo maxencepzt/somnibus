@@ -17,8 +17,15 @@ object Notifications {
   /** Alarme : importance haute (heads-up, plein écran), sans son ni vibration (joués par AlarmEngine). */
   const val ALARM_CHANNEL_ID = "somnibus_alarm_v1"
 
+  /** Alarme quand l'app est au premier plan : l'écran JS suffit, notification discrète (pas de heads-up). */
+  const val ALARM_QUIET_CHANNEL_ID = "somnibus_alarm_quiet_v1"
+
+  /** Messages ponctuels (suivi interrompu) : importance par défaut, sans son. */
+  const val STATUS_CHANNEL_ID = "somnibus_status_v1"
+
   const val TRIP_NOTIFICATION_ID = 4101
   const val ALARM_NOTIFICATION_ID = 4102
+  const val TRACKING_INTERRUPTED_NOTIFICATION_ID = 4103
 
   val smallIcon: Int
     get() = R.drawable.somnibus_ic_notification
@@ -50,6 +57,31 @@ object Notifications {
       }
       nm.createNotificationChannel(alarm)
     }
+    if (nm.getNotificationChannel(ALARM_QUIET_CHANNEL_ID) == null) {
+      val quiet = NotificationChannel(ALARM_QUIET_CHANNEL_ID, "Alarme (app ouverte)", NotificationManager.IMPORTANCE_LOW).apply {
+        description = "Rappel discret de l'alarme quand l'écran d'alarme de Somnibus est déjà affiché."
+        setShowBadge(false)
+        enableVibration(false)
+        setSound(null, null)
+      }
+      nm.createNotificationChannel(quiet)
+    }
+    if (nm.getNotificationChannel(STATUS_CHANNEL_ID) == null) {
+      val status = NotificationChannel(STATUS_CHANNEL_ID, "État du suivi", NotificationManager.IMPORTANCE_DEFAULT).apply {
+        description = "Prévient quand le suivi d'un trajet a été interrompu par le système."
+        setShowBadge(true)
+        enableVibration(false)
+        setSound(null, null)
+      }
+      nm.createNotificationChannel(status)
+    }
+  }
+
+  /** Le canal d'alarme existe et n'a pas été désactivé par l'utilisateur. */
+  fun isAlarmChannelEnabled(context: Context): Boolean {
+    ensureChannels(context)
+    val channel = manager(context).getNotificationChannel(ALARM_CHANNEL_ID) ?: return false
+    return channel.importance != NotificationManager.IMPORTANCE_NONE
   }
 
   /** Intent qui ouvre l'app (activité de lancement), ou null si introuvable. */
@@ -65,8 +97,8 @@ object Notifications {
 
   fun immutableFlags(): Int = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
-  /** POST_NOTIFICATIONS (13+) accordée et notifications non bloquées. */
-  fun canPost(context: Context): Boolean {
+  /** POST_NOTIFICATIONS (13+) accordée et notifications de l'app non bloquées. */
+  fun canPostAny(context: Context): Boolean {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
       ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) !=
       android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -75,4 +107,7 @@ object Notifications {
     }
     return manager(context).areNotificationsEnabled()
   }
+
+  /** POST_NOTIFICATIONS (13+) accordée, notifications de l'app non bloquées et canal d'alarme actif. */
+  fun canPost(context: Context): Boolean = canPostAny(context) && isAlarmChannelEnabled(context)
 }

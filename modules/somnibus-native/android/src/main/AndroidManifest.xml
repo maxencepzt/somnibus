@@ -12,10 +12,14 @@
   <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
   <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
 
-  <!-- Service au premier plan : suivi (location), maintien pendant une alarme / un test (mediaPlayback). -->
+  <!--
+    Service au premier plan : suivi (location) ; maintien pendant une alarme sans suivi ou un test
+    (systemExempted sur Android 14+ avec l'accès aux alarmes exactes, mediaPlayback sinon).
+  -->
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
 
   <!-- Notifications (Android 13+), alarme plein écran (accès spécial sur Android 14+). -->
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -34,7 +38,7 @@
     <service
       android:name="expo.modules.somnibusnative.trip.TripService"
       android:exported="false"
-      android:foregroundServiceType="location|mediaPlayback" />
+      android:foregroundServiceType="location|mediaPlayback|systemExempted" />
 
     <activity
       android:name="expo.modules.somnibusnative.alarm.AlarmActivity"

@@ -37,11 +37,16 @@ object SettingsIntents {
   fun requestIgnoreBatteryOptimizations(context: Context): Intent =
     Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
 
+  private fun component(pkg: String, cls: String): Intent = Intent().setComponent(ComponentName(pkg, cls))
+
   /**
-   * Écrans de batterie par fabricant, du plus utile au plus générique.
-   * - Samsung (One UI) : liste « Applications jamais en veille » (action documentée par Samsung,
+   * Écrans de batterie par fabricant, du plus utile au plus générique (aucun n'est garanti :
+   * chaque candidat absent est simplement sauté).
+   * - Samsung (One UI) : liste « Applications jamais en veille » (action publiée par Samsung,
    *   extra activity_type = 2), puis l'écran Batterie de « Maintenance de l'appareil ».
-   * - OnePlus (OxygenOS 11/12) : liste « Optimisation de la batterie », puis « Lancement en chaîne ».
+   * - OnePlus / OPPO / realme (OxygenOS 12+ et ColorOS partagent la base « oplus ») : gestion de la
+   *   batterie par app (com.oplus.battery), lancement automatique (com.coloros.safecenter),
+   *   lancement en chaîne (com.oneplus.security, OxygenOS 11 et avant).
    * - Tous : liste générique d'optimisation de la batterie, puis détails de l'app.
    */
   fun batteryCandidates(context: Context): List<Intent> {
@@ -52,18 +57,13 @@ object SettingsIntents {
         candidates += Intent("com.samsung.android.sm.ACTION_OPEN_CHECKABLE_LISTACTIVITY")
           .setPackage("com.samsung.android.lool")
           .putExtra("activity_type", 2)
-        candidates += Intent().setComponent(
-          ComponentName("com.samsung.android.lool", "com.samsung.android.sm.battery.ui.BatteryActivity")
-        )
-        candidates += Intent().setComponent(
-          ComponentName("com.samsung.android.sm", "com.samsung.android.sm.ui.battery.BatteryActivity")
-        )
+        candidates += component("com.samsung.android.lool", "com.samsung.android.sm.battery.ui.BatteryActivity")
+        candidates += component("com.samsung.android.sm", "com.samsung.android.sm.ui.battery.BatteryActivity")
       }
-      manufacturer.contains("oneplus") -> {
-        candidates += Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-        candidates += Intent().setComponent(
-          ComponentName("com.oneplus.security", "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity")
-        )
+      manufacturer.contains("oneplus") || manufacturer.contains("oppo") || manufacturer.contains("realme") -> {
+        candidates += component("com.oplus.battery", "com.oplus.powermanager.fuelgaue.PowerUsageModelActivity")
+        candidates += component("com.coloros.oppoguardelf", "com.coloros.powermanager.fuelgaue.PowerUsageModelActivity")
+        candidates += autoStartCandidates()
       }
     }
     candidates += Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
@@ -71,21 +71,29 @@ object SettingsIntents {
     return candidates
   }
 
-  /** Lance le premier intent qui aboutit. Retourne vrai si un écran a été ouvert. */
-  fun launchFirst(context: Context, activity: Activity?, candidates: List<Intent>): Boolean {
+  /** Écrans « Lancement automatique » OxygenOS 12 / ColorOS, puis « Lancement en chaîne » OxygenOS ancien. */
+  private fun autoStartCandidates(): List<Intent> = listOf(
+    component("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
+    component("com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"),
+    component("com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity"),
+    component("com.oneplus.security", "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity")
+  )
+
+  /**
+   * Lance le premier intent qui aboutit, depuis l'activité au premier plan uniquement (jamais
+   * d'écran de réglages ouvert depuis l'arrière-plan). Retourne vrai si un écran a été ouvert.
+   */
+  fun launchFirst(activity: Activity?, candidates: List<Intent>): Boolean {
+    if (activity == null) return false
     for (intent in candidates) {
-      if (launch(context, activity, intent)) return true
+      if (launch(activity, intent)) return true
     }
     return false
   }
 
-  fun launch(context: Context, activity: Activity?, intent: Intent): Boolean =
+  fun launch(activity: Activity, intent: Intent): Boolean =
     try {
-      if (activity != null) {
-        activity.startActivity(intent)
-      } else {
-        context.startActivity(Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-      }
+      activity.startActivity(intent)
       true
     } catch (e: ActivityNotFoundException) {
       Log.i(TAG, "not available: $intent")
