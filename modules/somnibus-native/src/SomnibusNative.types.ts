@@ -99,7 +99,10 @@ export type NativeTripSession = {
 export type NativeActiveTrip = {
   sessionId: string;
   payload: string;
-  /** Le natif a déclenché l'alarme (géorepérage ou filet) et elle n'a pas été acquittée. */
+  /**
+   * Une alarme a sonné pour ce trajet (géorepérage, filet, ou programme lancé par JS via
+   * playAlarm) et n'a pas été acquittée. Conservé si startTrip est rappelé pour la même session.
+   */
   alarming: boolean;
 };
 
@@ -111,6 +114,10 @@ export type NativeLocationFix = {
   source: 'gps' | 'network' | 'unknown';
 };
 
+/**
+ * Le natif a déclenché l'alarme sans JS. Géorepérage : si le module JS est attaché, le natif
+ * attend 8 s (le domaine décide d'abord) ; sinon il joue le programme immédiatement.
+ */
 export type NativeAlarmTriggerEvent = {
   source: 'geofence' | 'safetyNet';
   at: number;
