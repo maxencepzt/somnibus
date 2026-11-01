@@ -6,12 +6,13 @@ Légende : **testé** (tests automatisés ou CI), **compilé** (build CI vert, j
 
 ## Ce qui est vérifié
 
-- Logique métier (planification, déclenchement, programme d'alarme, machine à états, favoris) et couche application : **testé**, 650 tests, couverture du domaine ≈ 99,6 % des instructions.
+- Logique métier (planification, déclenchement, programme d'alarme, machine à états, favoris) et couche application : **testé** (744 tests au total dans le projet, couverture domaine + application ≈ 99,6 % des instructions, 100 % des lignes).
 - Script GTFS : **testé** sur un mini GTFS fabriqué à la main. Jamais lancé sur le vrai flux IDFM.
-- Module Swift : **compilé** (build simulateur iOS non signé en CI, Xcode du runner `macos-26`).
-- Module Kotlin : **compilé** (`assembleDebug` arm64 en CI).
+- Module Swift : **compilé** (build simulateur iOS non signé en CI, Xcode du runner `macos-26`), version finale incluse.
+- Module Kotlin : **compilé** (`assembleDebug` arm64 en CI), version finale incluse ; l'APK de debug est un artefact du run.
 - Config plugins : **testé** par `expo prebuild` dans des copies temporaires (Info.plist, manifeste, sons, idempotence).
-- Écrans : **testé** au rendu et à l'accessibilité de base avec Testing Library. Jamais affichés sur un vrai écran.
+- Écrans : **testé** au rendu, à l'accessibilité de base et sur les parcours principaux (vraies routes expo-router, services réels avec faux adaptateurs). Jamais affichés sur un vrai écran.
+- Chaque étape (données, métier, iOS, Android, intégration) a été relue par un agent `reviewer` dédié, et ses constats corrigés. Les dernières corrections d'interface n'ont pas eu de seconde relecture.
 
 ## 1. Vibration iOS écran verrouillé : inconnu, priorité absolue
 
