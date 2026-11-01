@@ -1,8 +1,8 @@
 import type { AlarmProgram } from '../alarm/types';
-import { NATIVE_SAFETY_NET_DELAY_MS, recomputeSafetyNetAt } from '../planning/safetyNet';
+import { estimateFrom, nativeSafetyNetAt } from '../planning/safetyNet';
 import type { TripPlan } from '../planning/types';
-import type { EpochMs } from '../shared/time';
-import { evaluateFix } from '../trigger/evaluateFix';
+import type { DurationMs, EpochMs } from '../shared/time';
+import { evaluateFix, IMPRECISE_FIX_ACCURACY_METERS } from '../trigger/evaluateFix';
 import type { LocationFix } from '../trigger/types';
 import { toTripStatus } from './status';
 import type {
@@ -14,6 +14,9 @@ import type {
   Transition,
 } from './types';
 
+/** Si le lecteur JS n'a pas pu jouer l'alarme, le filet natif sonne ce délai plus tard. */
+export const ALARM_FAILED_SAFETY_NET_DELAY_MS: DurationMs = 5_000;
+
 type Riding = Extract<TripState, { phase: 'riding' }>;
 type Alarming = Extract<TripState, { phase: 'alarming' }>;
 
@@ -21,9 +24,12 @@ const ignore = (state: TripState): Transition => ({ state, commands: [] });
 
 const INITIAL_PROGRESS: TripProgress = { reachedIndex: 0, lastFix: null };
 
-const scheduleSafetyNet = (program: AlarmProgram, safetyNetAt: EpochMs): TripCommand => ({
+/** Déclencheurs pour lesquels c'est le lecteur JS qui joue l'alarme. */
+const PLAYED_BY_JS: readonly AlarmTrigger[] = ['zone', 'progress', 'safetyNet'];
+
+const scheduleSafetyNet = (program: AlarmProgram, at: EpochMs): TripCommand => ({
   type: 'SCHEDULE_SAFETY_NET',
-  at: safetyNetAt + NATIVE_SAFETY_NET_DELAY_MS,
+  at,
   title: program.title,
   body: program.body,
 });
@@ -31,12 +37,18 @@ const scheduleSafetyNet = (program: AlarmProgram, safetyNetAt: EpochMs): TripCom
 const canStart = (state: TripState): boolean =>
   state.phase === 'idle' || state.phase === 'awake' || state.phase === 'cancelled';
 
+/**
+ * Passage en alarme.
+ * - JS joue l'alarme : le filet natif reste programmé tant que le lecteur n'a pas confirmé
+ *   (ALARM_STARTED), pour couvrir un échec de lecture ;
+ * - géorepérage natif : le natif joue le programme, on annule le filet natif ;
+ * - filet natif : ce qui sonne EST le filet (alerte AlarmKit sur iOS), on ne l'annule pas.
+ */
 function startAlarm(
   state: Riding,
   trigger: AlarmTrigger,
   now: EpochMs,
   progress: TripProgress,
-  playsInJs: boolean,
 ): Transition {
   const next: Alarming = {
     phase: 'alarming',
@@ -48,29 +60,42 @@ function startAlarm(
     trigger,
     headphonesLost: false,
   };
-  const commands: TripCommand[] = [
-    ...(playsInJs ? [{ type: 'PLAY_ALARM', program: state.program } as const] : []),
-    { type: 'CANCEL_SAFETY_NET' },
-    { type: 'UPDATE_STATUS', status: toTripStatus(state.plan, progress.reachedIndex, 'alarming') },
-  ];
+  const update: TripCommand = {
+    type: 'UPDATE_STATUS',
+    status: toTripStatus(state.plan, progress.reachedIndex, 'alarming'),
+  };
+  const commands: TripCommand[] =
+    trigger === 'nativeSafetyNet'
+      ? [update]
+      : trigger === 'nativeGeofence'
+        ? [{ type: 'CANCEL_SAFETY_NET' }, update]
+        : [{ type: 'PLAY_ALARM', program: state.program }, update];
   return { state: next, commands };
 }
 
-function onLocation(state: Riding, fix: LocationFix): Transition {
-  const evaluation = evaluateFix(state.plan, state.progress, fix);
+function onLocation(state: Riding, fix: LocationFix, receivedAt: EpochMs): Transition {
+  const evaluation = evaluateFix(state.plan, state.progress, fix, receivedAt);
   if (!evaluation.accepted) return ignore(state);
   const { progress, trigger } = evaluation;
-  if (trigger !== null) return startAlarm(state, trigger, fix.timestamp, progress, true);
+  if (trigger !== null) return startAlarm(state, trigger, receivedAt, progress);
 
   if (progress.reachedIndex === state.progress.reachedIndex) {
     return { state: { ...state, progress }, commands: [] };
   }
-  const safetyNetAt = recomputeSafetyNetAt(state.plan, progress.reachedIndex, fix.timestamp);
+  const update: TripCommand = {
+    type: 'UPDATE_STATUS',
+    status: toTripStatus(state.plan, progress.reachedIndex, 'riding'),
+  };
+  // Le filet n'est recalculé que sur une position précise, depuis la position fractionnaire.
+  if (fix.accuracyMeters > IMPRECISE_FIX_ACCURACY_METERS) {
+    return { state: { ...state, progress }, commands: [update] };
+  }
+  const estimate = estimateFrom(state.plan, progress.position ?? progress.reachedIndex, receivedAt);
   return {
-    state: { ...state, progress, safetyNetAt },
+    state: { ...state, progress, safetyNetAt: estimate.safetyNetAt },
     commands: [
-      scheduleSafetyNet(state.program, safetyNetAt),
-      { type: 'UPDATE_STATUS', status: toTripStatus(state.plan, progress.reachedIndex, 'riding') },
+      scheduleSafetyNet(state.program, nativeSafetyNetAt(estimate.safetyNetAt, estimate.arrivalAt)),
+      update,
     ],
   };
 }
@@ -91,7 +116,9 @@ function restore(
   }
   // Le natif ne dit pas ce qui a sonné : passé l'échéance du filet natif, c'est lui.
   const trigger: AlarmTrigger =
-    now >= plan.safetyNetAt + NATIVE_SAFETY_NET_DELAY_MS ? 'nativeSafetyNet' : 'nativeGeofence';
+    now >= nativeSafetyNetAt(plan.safetyNetAt, plan.estimatedArrivalAt)
+      ? 'nativeSafetyNet'
+      : 'nativeGeofence';
   return {
     state: { phase: 'alarming', ...base, alarmStartedAt: now, trigger, headphonesLost: false },
     commands: [tracking, { type: 'SHOW_STATUS', status: toTripStatus(plan, 0, 'alarming') }],
@@ -103,6 +130,9 @@ const STOP_EVERYTHING: readonly TripCommand[] = [
   { type: 'STOP_TRACKING' },
   { type: 'END_STATUS' },
 ];
+
+const playedByJs = (state: TripState): state is Alarming =>
+  state.phase === 'alarming' && PLAYED_BY_JS.includes(state.trigger);
 
 /**
  * Machine à états du trajet : état + événement → nouvel état + commandes déclaratives.
@@ -124,7 +154,7 @@ export function reduceTrip(state: TripState, event: TripEvent): Transition {
         },
         commands: [
           { type: 'START_TRACKING', plan, program },
-          scheduleSafetyNet(program, plan.safetyNetAt),
+          scheduleSafetyNet(program, nativeSafetyNetAt(plan.safetyNetAt, plan.estimatedArrivalAt)),
           { type: 'SHOW_STATUS', status: toTripStatus(plan, 0, 'riding') },
         ],
       };
@@ -134,10 +164,12 @@ export function reduceTrip(state: TripState, event: TripEvent): Transition {
         ? restore(event.plan, event.program, event.alarming, event.now)
         : ignore(state);
     case 'LOCATION':
-      return state.phase === 'riding' ? onLocation(state, event.fix) : ignore(state);
+      return state.phase === 'riding'
+        ? onLocation(state, event.fix, event.receivedAt ?? event.fix.timestamp)
+        : ignore(state);
     case 'TICK':
       return state.phase === 'riding' && event.now >= state.safetyNetAt
-        ? startAlarm(state, 'safetyNet', event.now, state.progress, true)
+        ? startAlarm(state, 'safetyNet', event.now, state.progress)
         : ignore(state);
     case 'NATIVE_ALARM':
       return state.phase === 'riding'
@@ -146,8 +178,26 @@ export function reduceTrip(state: TripState, event: TripEvent): Transition {
             event.source === 'geofence' ? 'nativeGeofence' : 'nativeSafetyNet',
             event.now,
             state.progress,
-            false,
           )
+        : ignore(state);
+    case 'ALARM_STARTED':
+      if (!playedByJs(state)) return ignore(state);
+      return {
+        state: state.playbackFailed === true ? { ...state, playbackFailed: false } : state,
+        commands: [{ type: 'CANCEL_SAFETY_NET' }],
+      };
+    case 'ALARM_FAILED':
+      return playedByJs(state) && state.playbackFailed !== true
+        ? {
+            state: { ...state, playbackFailed: true },
+            commands: [
+              scheduleSafetyNet(state.program, event.now + ALARM_FAILED_SAFETY_NET_DELAY_MS),
+            ],
+          }
+        : ignore(state);
+    case 'TRACKING_FAILED':
+      return state.phase === 'riding'
+        ? { state: { phase: 'idle' }, commands: STOP_EVERYTHING }
         : ignore(state);
     case 'HEADPHONES_LOST':
       return state.phase === 'alarming' && !state.headphonesLost
@@ -175,8 +225,9 @@ export function reduceTrip(state: TripState, event: TripEvent): Transition {
             : STOP_EVERYTHING,
       };
     case 'RESET':
+      // L'arrêt du lecteur est idempotent : aucune alarme ne survit au retour à l'accueil.
       return state.phase === 'awake' || state.phase === 'cancelled'
-        ? { state: { phase: 'idle' }, commands: [] }
+        ? { state: { phase: 'idle' }, commands: [{ type: 'STOP_ALARM' }] }
         : ignore(state);
   }
 }
