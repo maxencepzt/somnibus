@@ -74,3 +74,26 @@ describe('TripInProgressScreen', () => {
     expect(screen.getByRole('button', { name: 'Annuler' })).toBeOnTheScreen();
   });
 });
+
+describe('TripInProgressScreen issues', () => {
+  it('shows each trip issue as a warning banner', async () => {
+    await renderWithTheme(
+      <TripInProgressScreen
+        {...props({
+          issues: [
+            {
+              id: 'i1',
+              title: 'Localisation perdue',
+              message: "L'alarme de secours reste programmée à 08:42.",
+            },
+          ],
+        })}
+      />,
+    );
+    expect(
+      screen.getByLabelText(
+        "Attention : Localisation perdue. L'alarme de secours reste programmée à 08:42.",
+      ),
+    ).toBeOnTheScreen();
+  });
+});

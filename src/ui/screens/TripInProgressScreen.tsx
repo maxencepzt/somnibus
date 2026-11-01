@@ -9,6 +9,14 @@ import { StopTimeline, type TimelineStop } from '../components/StopTimeline';
 import { Text } from '../components/Text';
 import { useTheme } from '../theme';
 
+export interface TripIssueView {
+  readonly id: string;
+  /** Ce qui ne marche plus : « Localisation perdue ». */
+  readonly title: string;
+  /** Ce qui reste actif : « L'alarme de secours reste programmée à 08:42. » */
+  readonly message: string;
+}
+
 export type SignalQuality = 'good' | 'approximate' | 'none';
 
 export interface TripInProgressScreenProps {
@@ -25,6 +33,8 @@ export interface TripInProgressScreenProps {
   /** Bandeau « Annuler » des premières secondes (parcours P1). */
   readonly undoVisible?: boolean | undefined;
   readonly onUndo?: (() => void) | undefined;
+  /** Incidents du trajet, du plus ancien au plus récent. */
+  readonly issues?: readonly TripIssueView[] | undefined;
   /** Positions fictives (banc d'essai) : signalé en haut de l'écran. */
   readonly simulated?: boolean | undefined;
   readonly onStop: () => void;
@@ -46,6 +56,7 @@ export function TripInProgressScreen({
   undoVisible = false,
   onUndo,
   simulated = false,
+  issues = [],
   onStop,
 }: TripInProgressScreenProps) {
   const theme = useTheme();
@@ -67,6 +78,10 @@ export function TripInProgressScreen({
       titleAccessory={<LineBadge line={line} size="md" />}
       footer={<HoldToConfirmButton label="Arrêter le trajet" onConfirm={onStop} />}
     >
+      {issues.map((issue) => (
+        <Banner key={issue.id} title={issue.title} message={issue.message} />
+      ))}
+
       {simulated ? (
         <Banner
           tone="info"

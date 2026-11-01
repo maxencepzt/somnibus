@@ -12,6 +12,8 @@ export interface AlarmScreenProps {
   readonly stationName: string;
   /** « dans 1 arrêt ». */
   readonly detail: string;
+  /** L'alarme n'a pas pu jouer : ce qui va sonner à la place (annoncé aussi). */
+  readonly notice?: string | null | undefined;
   /** Coupe immédiatement son et vibration. */
   readonly onAcknowledge: () => void;
 }
@@ -20,10 +22,17 @@ export interface AlarmScreenProps {
  * Alarme (wireframe 8). Fond plein à très fort contraste, nom de station géant sur deux lignes au
  * plus, bouton sur toute la moitié basse, rien d'autre. Annonce vocale dès l'apparition.
  */
-export function AlarmScreen({ title, stationName, detail, onAcknowledge }: AlarmScreenProps) {
+export function AlarmScreen({
+  title,
+  stationName,
+  detail,
+  notice,
+  onAcknowledge,
+}: AlarmScreenProps) {
   const theme = useTheme();
   const { colors, spacing } = theme;
-  const spoken = `${title} ${stationName}, ${detail}`;
+  const hasNotice = notice !== undefined && notice !== null;
+  const spoken = `${title} ${stationName}, ${detail}${hasNotice ? `. ${notice}` : ''}`;
 
   useEffect(() => {
     AccessibilityInfo.announceForAccessibility(spoken);
@@ -59,6 +68,11 @@ export function AlarmScreen({ title, stationName, detail, onAcknowledge }: Alarm
         <Text variant="title" color="onAlarm" maxFontSizeMultiplier={1.5}>
           {detail}
         </Text>
+        {hasNotice ? (
+          <Text variant="bodyStrong" color="onAlarm">
+            {notice}
+          </Text>
+        ) : null}
       </View>
       <Pressable
         accessibilityRole="button"

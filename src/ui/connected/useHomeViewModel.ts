@@ -4,6 +4,7 @@ import { AppState } from 'react-native';
 import {
   favoriteToTripRequest,
   findLine,
+  isDemoNetwork,
   planTrip,
   type Favorite,
   type TransitNetwork,
@@ -12,7 +13,7 @@ import { useFavorites, useServices } from '@/state';
 
 import type { FavoriteCardModel } from '../components/FavoriteCard';
 import type { HomeScreenProps, PermissionWarning } from '../screens/HomeScreen';
-import { isDemoNetwork, stationName, toPickerLine } from './format';
+import { stationName, toPickerLine } from './format';
 import { useTripLauncher, type TripLauncher } from './useTripLauncher';
 
 function cardOf(

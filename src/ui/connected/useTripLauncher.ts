@@ -67,6 +67,14 @@ export function useTripLauncher(options: { onOpenAlarmSettings: () => void }): T
           setPending(null);
           setMessage('Un trajet est déjà en cours.');
           return;
+        case 'startFailed':
+          setPending(null);
+          setMessage(`Le suivi n’a pas pu démarrer : ${outcome.message}`);
+          return;
+        case 'cancelled':
+          // Annulé pendant les vérifications : rien à dire.
+          setPending(null);
+          return;
         default:
           // Résultat ajouté plus tard côté application (ex. échec du démarrage natif).
           setPending(null);

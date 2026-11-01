@@ -70,6 +70,31 @@ export function preflightIssueOf(warning: PreflightWarning): PreflightIssueView 
         message: "Si le téléphone ferme Somnibus, seule l'alarme de secours sonnera.",
         blocking,
       };
+    case 'NO_BACKGROUND_PROTECTION':
+      return {
+        id: warning.code,
+        icon: '🛰️',
+        title: 'Aucune protection si l’app est fermée',
+        message:
+          'Ni localisation « Toujours » ni alarme de secours : si le téléphone ferme Somnibus pendant le trajet, rien ne sonnera.',
+        blocking,
+      };
+    case 'NOTIFICATIONS_NOT_REQUESTED':
+      return {
+        id: warning.code,
+        icon: '🔔',
+        title: 'Notifications pas encore autorisées',
+        message: "Autorise-les pour voir le trajet sur l'écran verrouillé.",
+        blocking,
+      };
+    case 'SAFETY_NET_NOT_REQUESTED':
+      return {
+        id: warning.code,
+        icon: '⏰',
+        title: 'Alarme de secours pas encore autorisée',
+        message: 'Autorise-la pour qu’une alarme sonne même si la position se perd.',
+        blocking,
+      };
     case 'BATTERY_OPTIMIZED':
       return {
         id: warning.code,
@@ -102,6 +127,8 @@ export function preflightFixOf(warnings: readonly PreflightWarning[]): Preflight
       return { kind: 'settings', permission: 'notifications', label: 'Ouvrir les réglages' };
     case 'SAFETY_NET_UNAVAILABLE':
       return { kind: 'settings', permission: main.permission, label: 'Ouvrir les réglages' };
+    case 'NO_BACKGROUND_PROTECTION':
+      return { kind: 'settings', permission: 'locationAlways', label: 'Ouvrir les réglages' };
     case 'FULL_SCREEN_ALARM_DENIED':
       return { kind: 'settings', permission: 'fullScreenIntent', label: 'Ouvrir les réglages' };
     default:

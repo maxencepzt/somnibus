@@ -157,11 +157,6 @@ export function planErrorMessage(error: PlanError): string {
   }
 }
 
-/** Réseau de démonstration embarqué (quelques lignes seulement). */
-export function isDemoNetwork(network: TransitNetwork): boolean {
-  return network.source.feedVersion?.startsWith('demo') === true;
-}
-
 /** Message générique pour un résultat de démarrage inattendu. */
 export function unexpectedStartMessage(outcome: unknown): string {
   const detail =

@@ -4,7 +4,6 @@ import type { PreflightWarning, TransitNetwork } from '@/domain';
 import {
   alarmSummaryOf,
   formatClock,
-  isDemoNetwork,
   lineGroupsOf,
   planErrorMessage,
   recentLinesOf,
@@ -12,6 +11,7 @@ import {
   unexpectedStartMessage,
 } from './format';
 import { preflightFixOf, preflightIssueOf, proceedLabelOf } from './preflightCopy';
+import { tripIssueView } from './useActiveTripViewModels';
 
 const network = fixture as unknown as TransitNetwork;
 
@@ -80,13 +80,6 @@ describe('format', () => {
     expect(planErrorMessage({ code: 'NO_ROUTE' })).toMatch(/Aucun train/);
   });
 
-  it('detects the demo network from its feed version', () => {
-    expect(isDemoNetwork(network)).toBe(false);
-    expect(
-      isDemoNetwork({ ...network, source: { ...network.source, feedVersion: 'demo-3' } }),
-    ).toBe(true);
-  });
-
   it('turns an unknown start outcome into a readable message', () => {
     expect(unexpectedStartMessage({ kind: 'startFailed', error: new Error('GPS coupé') })).toBe(
       'Le trajet n’a pas pu démarrer : GPS coupé',
@@ -113,6 +106,9 @@ describe('preflight copy', () => {
       { code: 'FULL_SCREEN_ALARM_DENIED', severity: 'warning' },
       { code: 'BACKGROUND_LOCATION_DENIED', severity: 'info' },
       { code: 'BATTERY_OPTIMIZED', severity: 'info' },
+      { code: 'NO_BACKGROUND_PROTECTION', severity: 'warning', permission: 'alarms' },
+      { code: 'NOTIFICATIONS_NOT_REQUESTED', severity: 'info' },
+      { code: 'SAFETY_NET_NOT_REQUESTED', severity: 'info', permission: 'exactAlarm' },
     ];
     for (const warning of all) {
       const issue = preflightIssueOf(warning);
@@ -136,5 +132,28 @@ describe('preflight copy', () => {
         { code: 'SAFETY_NET_UNAVAILABLE', severity: 'warning', permission: 'alarms' },
       ]),
     ).toEqual({ kind: 'settings', permission: 'alarms', label: 'Ouvrir les réglages' });
+  });
+});
+
+describe('trip issues copy', () => {
+  it('says what stopped working and what remains active', () => {
+    const at = new Date(2026, 10, 2, 8, 42).getTime();
+    expect(
+      tripIssueView({ kind: 'trackingLost', at: 1, code: 'permissionRevoked', message: 'x' }, at),
+    ).toEqual({
+      id: 'trackingLost-1',
+      title: 'Localisation perdue',
+      message: "L'alarme de secours reste programmée à 08:42.",
+    });
+    expect(tripIssueView({ kind: 'safetyNetNotScheduled', at: 2, message: 'x' }, null).title).toBe(
+      'Alarme de secours non programmée',
+    );
+    expect(
+      tripIssueView({ kind: 'commandFailed', at: 3, command: 'UPDATE_STATUS', message: 'x' }, null)
+        .message,
+    ).toBe('Le réveil reste actif.');
+    expect(
+      tripIssueView({ kind: 'alarmPlaybackFailed', at: 4, message: 'x' }, null).message,
+    ).toMatch(/reprogrammée/);
   });
 });

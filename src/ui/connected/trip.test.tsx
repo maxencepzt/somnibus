@@ -95,6 +95,21 @@ describe('trip summary, connected', () => {
     ]);
   });
 
+  it('stays on the summary with a clear message when tracking cannot start', async () => {
+    rig = await createTestRig();
+    rig.device.start = async () => {
+      throw new Error('GPS indisponible');
+    };
+    await renderWithRig(<SummaryHarness originId={STATIONS.nation} />, rig);
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Me réveiller' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Le suivi n’a pas pu démarrer : GPS indisponible',
+    );
+    expect(rig.services.trip.getState().phase).toBe('idle');
+    expect(rig.services.favorites.list()).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Me réveiller' })).toBeEnabled();
+  });
+
   it('marks options unavailable when the trip is too short', async () => {
     rig = await createTestRig();
     await renderWithRig(<SummaryHarness originId={STATIONS.lesSablons} />, rig);
@@ -123,6 +138,26 @@ describe('active trip and alarm, connected', () => {
     expect(vm.props.safetyNetTime).toMatch(/^\d\d:\d\d$/);
     expect(vm.props.undoVisible).toBe(true);
     expect(vm.props.simulated).toBe(false);
+  });
+
+  it('shows trip issues in plain words, saying what still works', async () => {
+    rig = await createTestRig();
+    await startTrip(rig);
+    const { result } = await renderHook(() => useTripInProgressViewModel(), {
+      wrapper: rigWrapper(rig),
+    });
+    await act(async () => {
+      rig.device.errors.emit({ code: 'locationUnavailable', message: 'GPS perdu' });
+    });
+    const vm = result.current;
+    if (vm.status !== 'active') throw new Error('trajet attendu');
+    expect(vm.props.issues).toEqual([
+      {
+        id: expect.stringMatching(/^trackingLost-/),
+        title: 'Localisation perdue',
+        message: expect.stringMatching(/^L'alarme de secours reste programmée à \d\d:\d\d\.$/),
+      },
+    ]);
   });
 
   it('hides the undo banner after 5 s', async () => {

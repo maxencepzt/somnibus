@@ -57,3 +57,21 @@ describe('AlarmScreen', () => {
     expect(screen.getByText('Nation')).toHaveStyle({ color: colors.light.onAlarm });
   });
 });
+
+describe('AlarmScreen notice', () => {
+  it('says when the alarm could not play, and announces it', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    await renderWithTheme(
+      <AlarmScreen
+        title="Descends à"
+        stationName="La Défense"
+        detail="dans 1 arrêt"
+        notice="L'alarme n'a pas pu jouer : l'alarme de secours sonne dans quelques secondes."
+        onAcknowledge={jest.fn()}
+      />,
+    );
+    expect(screen.getByText(/alarme de secours sonne dans quelques secondes/)).toBeOnTheScreen();
+    expect(announce).toHaveBeenCalledWith(expect.stringMatching(/n'a pas pu jouer/));
+    announce.mockRestore();
+  });
+});
