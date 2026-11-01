@@ -11,3 +11,5 @@ export * from './PreflightSheet';
 export * from './SettingsScreen';
 export * from './TripInProgressScreen';
 export * from './TripSummaryScreen';
+export * from './JournalScreen';
+export * from './StatusScreen';

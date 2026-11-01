@@ -35,7 +35,8 @@ export interface AlarmSettingsScreenProps {
   readonly onStopPreview: () => void;
   /** Active ou coupe l'escalade (plus fort + vibration sans réaction). */
   readonly onChangeEscalation: (enabled: boolean) => void;
-  readonly onTestSafetyNet: () => void;
+  /** Absent : test indisponible (pas de module natif), la ligne est masquée. */
+  readonly onTestSafetyNet?: (() => void) | undefined;
   readonly onBack: () => void;
 }
 
@@ -145,16 +146,18 @@ export function AlarmSettingsScreen({
         onChange={onChangeEscalation}
       />
 
-      <View style={{ gap: spacing.xxs }}>
-        <NavRow
-          label="Tester l'alarme de secours"
-          onPress={onTestSafetyNet}
-          accessibilityHint={safetyNetNote}
-        />
-        <Text variant="caption" color="textMuted" style={{ paddingHorizontal: spacing.xs }}>
-          {safetyNetNote}
-        </Text>
-      </View>
+      {onTestSafetyNet !== undefined ? (
+        <View style={{ gap: spacing.xxs }}>
+          <NavRow
+            label="Tester l'alarme de secours"
+            onPress={onTestSafetyNet}
+            accessibilityHint={safetyNetNote}
+          />
+          <Text variant="caption" color="textMuted" style={{ paddingHorizontal: spacing.xs }}>
+            {safetyNetNote}
+          </Text>
+        </View>
+      ) : null}
     </Screen>
   );
 }

@@ -5,7 +5,7 @@ import { OnboardingScreen, type OnboardingScreenProps } from './OnboardingScreen
 
 function props(overrides: Partial<OnboardingScreenProps> = {}): OnboardingScreenProps {
   return {
-    permission: 'location',
+    permission: 'locationForeground',
     step: 1,
     total: 4,
     status: 'notAsked',
@@ -47,9 +47,12 @@ describe('OnboardingScreen', () => {
   });
 
   it.each([
+    ['locationAlways', 'Même si l’app est fermée'],
     ['notifications', 'Te prévenir'],
     ['alarms', 'Alarme de secours'],
-    ['battery', 'Rester actif'],
+    ['exactAlarm', 'Alarme de secours'],
+    ['fullScreenIntent', 'Alarme plein écran'],
+    ['batteryOptimization', 'Rester actif'],
   ] as const)('has a screen for %s', async (permission, title) => {
     await renderWithTheme(<OnboardingScreen {...props({ permission })} />);
     expect(screen.getByRole('header', { name: title })).toBeOnTheScreen();
@@ -57,9 +60,18 @@ describe('OnboardingScreen', () => {
 
   it('gives Samsung-specific battery instructions', async () => {
     await renderWithTheme(
-      <OnboardingScreen {...props({ permission: 'battery', step: 4, manufacturer: 'samsung' })} />,
+      <OnboardingScreen
+        {...props({ permission: 'batteryOptimization', step: 6, manufacturer: 'samsung' })}
+      />,
     );
     expect(screen.getByText(/Applis jamais en veille/)).toBeOnTheScreen();
+  });
+
+  it('explains why « Always » location matters on iOS', async () => {
+    await renderWithTheme(
+      <OnboardingScreen {...props({ permission: 'locationAlways', platform: 'ios' })} />,
+    );
+    expect(screen.getByText(/il le relance à l'approche/)).toBeOnTheScreen();
   });
 
   it('adapts the alarm wording to iOS', async () => {

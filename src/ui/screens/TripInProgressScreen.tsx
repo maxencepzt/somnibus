@@ -25,6 +25,8 @@ export interface TripInProgressScreenProps {
   /** Bandeau « Annuler » des premières secondes (parcours P1). */
   readonly undoVisible?: boolean | undefined;
   readonly onUndo?: (() => void) | undefined;
+  /** Positions fictives (banc d'essai) : signalé en haut de l'écran. */
+  readonly simulated?: boolean | undefined;
   readonly onStop: () => void;
 }
 
@@ -43,6 +45,7 @@ export function TripInProgressScreen({
   signal,
   undoVisible = false,
   onUndo,
+  simulated = false,
   onStop,
 }: TripInProgressScreenProps) {
   const theme = useTheme();
@@ -64,6 +67,14 @@ export function TripInProgressScreen({
       titleAccessory={<LineBadge line={line} size="md" />}
       footer={<HoldToConfirmButton label="Arrêter le trajet" onConfirm={onStop} />}
     >
+      {simulated ? (
+        <Banner
+          tone="info"
+          title="Trajet simulé"
+          message="Positions fictives : ta vraie position n'est pas suivie."
+        />
+      ) : null}
+
       {undoVisible && onUndo !== undefined ? (
         <Banner
           tone="info"

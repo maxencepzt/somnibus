@@ -17,7 +17,8 @@ describe('BenchScreen', () => {
       onChangeDelay: jest.fn(),
       onRunTest: jest.fn(),
       onCancelPending: jest.fn(),
-      onOpenSimulatedTrip: jest.fn(),
+      simulatedTrip: false,
+      onChangeSimulatedTrip: jest.fn(),
       onOpenJournal: jest.fn(),
       onBack: jest.fn(),
       ...overrides,
@@ -46,14 +47,31 @@ describe('BenchScreen', () => {
     expect(p.onCancelPending).toHaveBeenCalled();
   });
 
-  it('links to the simulated trip and the journal', async () => {
+  it('toggles the simulated trip and opens the journal', async () => {
     const p = props();
     await renderWithTheme(<BenchScreen {...p} />);
     const user = userEvent.setup();
-    await user.press(screen.getByRole('button', { name: 'Trajet simulé (métro 1)' }));
+    await user.press(screen.getByRole('checkbox', { name: /^Trajet simulé/ }));
     await user.press(screen.getByRole('button', { name: 'Journal des trajets' }));
-    expect(p.onOpenSimulatedTrip).toHaveBeenCalled();
+    expect(p.onChangeSimulatedTrip).toHaveBeenCalledWith(true);
     expect(p.onOpenJournal).toHaveBeenCalled();
+  });
+
+  it('shows a stop action while a test is running', async () => {
+    const p = props({ pending: { label: 'Son · écouteurs', secondsLeft: 0, running: true } });
+    await renderWithTheme(<BenchScreen {...p} />);
+    expect(screen.getByText('Son · écouteurs en cours')).toBeOnTheScreen();
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Arrêter' }));
+    expect(p.onCancelPending).toHaveBeenCalled();
+  });
+
+  it('explains when native tests are unavailable but keeps the simulation', async () => {
+    await renderWithTheme(
+      <BenchScreen {...props({ unavailableMessage: 'Nécessite le development build.' })} />,
+    );
+    expect(screen.getByText('Nécessite le development build.')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: /^Lancer/ })).not.toBeOnTheScreen();
+    expect(screen.getByRole('checkbox', { name: /^Trajet simulé/ })).toBeOnTheScreen();
   });
 });
 
