@@ -5,7 +5,7 @@
  * officiel ne se charge pas (il importe les worklets natifs). Chaque test qui rend un composant animé
  * déclare donc :
  *
- *   jest.mock('react-native-reanimated', () => require('@/ui/testing/reanimatedMock'));
+ *   jest.mock('react-native-reanimated', () => jest.requireActual('@/ui/testing/reanimatedMock'));
  *
  * Les animations s'appliquent instantanément ; la logique temporelle des composants (minuteries JS)
  * reste testable avec les faux minuteurs de Jest.
@@ -16,8 +16,22 @@ import { View } from 'react-native';
 const Animated = { View };
 export default Animated;
 
-export function useSharedValue<T>(initial: T): { value: T } {
-  const [shared] = useState(() => ({ value: initial }));
+interface MockSharedValue<T> {
+  value: T;
+  get(): T;
+  set(next: T): void;
+}
+
+export function useSharedValue<T>(initial: T): MockSharedValue<T> {
+  const [shared] = useState<MockSharedValue<T>>(() => ({
+    value: initial,
+    get() {
+      return this.value;
+    },
+    set(next: T) {
+      this.value = next;
+    },
+  }));
   return shared;
 }
 
