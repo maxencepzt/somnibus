@@ -58,7 +58,7 @@ const escalationDelayMs = (seconds: number): number => {
 /**
  * Programme d'alarme joué tel quel par le natif.
  *
- * - étape 0 : réglage choisi, son doux ;
+ * - étape 0 : réglage choisi, son doux (plus vibration si le son passe par les écouteurs) ;
  * - étape 1 (après le délai d'escalade) : son plus fort et vibration à pleine intensité ;
  * - étape 2 (deux délais) : son maximal et motif le plus insistant.
  *
@@ -71,7 +71,9 @@ export function buildAlarmProgram(
 ): AlarmProgram {
   const soundPlays =
     settings.output !== 'vibration' && (!settings.headphonesOnly || route.headphones);
-  const vibratesFromStart = settings.output !== 'sound' || !soundPlays;
+  // Un son réservé aux écouteurs peut ne pas être entendu (écouteur retiré, volume bas) :
+  // on vibre dès la première étape.
+  const vibratesFromStart = settings.output !== 'sound' || !soundPlays || settings.headphonesOnly;
   const chosen = VIBRATION_PATTERNS[settings.vibrationPatternId];
   const delay = escalationDelayMs(settings.escalationDelaySeconds);
 
