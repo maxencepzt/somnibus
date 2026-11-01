@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.location.Location
 import android.location.LocationManager
+import android.os.Build
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
@@ -74,10 +75,18 @@ class TripService : Service() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     when (intent?.action) {
       ACTION_START_TRACKING -> {
-        if (goForeground(tracking = true)) startTracking() else stopIfIdle()
+        // Démarré par startForegroundService : un startForeground doit réussir avant tout stopSelf.
+        if (goForegroundTracking()) {
+          startTracking()
+        } else {
+          goForegroundKeepAlive()
+          onTrackingRefused()
+          stopIfIdle()
+        }
       }
       ACTION_KEEP_ALIVE -> {
-        goForeground(tracking = this.tracking)
+        // Déjà au premier plan (suivi en cours) : pas de nouvel appel à startForeground.
+        if (!inForeground) goForegroundKeepAlive()
         stopIfIdle()
       }
       ACTION_REPOST -> {
@@ -102,44 +111,54 @@ class TripService : Service() {
   // Premier plan
   // ---------------------------------------------------------------------------
 
-  /**
-   * Passe au premier plan. En mode suivi : type location ; sinon type mediaPlayback.
-   * Si le type location est refusé (Android 14+ sans permission « pendant l'utilisation » valide,
-   * service relancé en arrière-plan), on se rabat sur mediaPlayback pour honorer le contrat
-   * startForegroundService (sinon plantage), et on signale l'erreur. Retourne vrai si le mode
-   * demandé a été obtenu.
-   */
-  private fun goForeground(tracking: Boolean): Boolean {
-    val notification = TripNotification.build(this, status ?: TripStore.load(this)?.status, tracking)
-    if (tracking) {
-      try {
-        ServiceCompat.startForeground(
-          this,
-          Notifications.TRIP_NOTIFICATION_ID,
-          notification,
-          ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-        )
-        inForeground = true
-        return true
-      } catch (e: RuntimeException) {
-        // SecurityException (type location refusé) ou IllegalStateException (démarrage en arrière-plan refusé).
-        Log.w(TAG, "startForeground(location) refused", e)
-        SomnibusEvents.emitTrackingError("serviceStopped", "Le suivi en arrière-plan a été refusé par le système.")
-      }
-    }
-    return try {
+  /** Premier plan de type location (suivi). Retourne faux si le système le refuse. */
+  private fun goForegroundTracking(): Boolean =
+    try {
       ServiceCompat.startForeground(
         this,
         Notifications.TRIP_NOTIFICATION_ID,
-        TripNotification.build(this, null, tracking = false),
-        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        TripNotification.build(this, status ?: TripStore.load(this)?.status, tracking = true),
+        ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
       )
       inForeground = true
-      !tracking
+      true
     } catch (e: RuntimeException) {
-      Log.w(TAG, "startForeground(mediaPlayback) refused", e)
+      // SecurityException (type location refusé, Android 14+) ou IllegalStateException
+      // (ForegroundServiceStartNotAllowedException, démarrage en arrière-plan refusé).
+      Log.w(TAG, "startForeground(location) refused", e)
       false
     }
+
+  /**
+   * Premier plan sans suivi (alarme jouée sans trajet suivi, banc d'essai) :
+   * - Android 14+ avec l'accès aux alarmes exactes : type `systemExempted`, prévu pour les apps
+   *   d'alarme qui ont besoin d'un service pour faire sonner / vibrer ;
+   * - sinon, ou si ce type est refusé : `mediaPlayback`.
+   * Avant Android 10, le type est ignoré.
+   */
+  private fun goForegroundKeepAlive(): Boolean {
+    val notification = TripNotification.build(this, null, tracking = false)
+    val types = mutableListOf<Int>()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && PermissionChecks.canScheduleExactAlarms(this)) {
+      types += ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
+    }
+    types += ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+    for (type in types) {
+      try {
+        ServiceCompat.startForeground(this, Notifications.TRIP_NOTIFICATION_ID, notification, type)
+        inForeground = true
+        return true
+      } catch (e: RuntimeException) {
+        Log.w(TAG, "startForeground(type=$type) refused", e)
+      }
+    }
+    return false
+  }
+
+  /** Suivi refusé par le système : JS est prévenu s'il est là, l'utilisateur par une notification ordinaire. */
+  private fun onTrackingRefused() {
+    SomnibusEvents.emitTrackingError("serviceStopped", "Le suivi en arrière-plan a été refusé par le système.")
+    TripNotification.showTrackingInterrupted(this)
   }
 
   private fun refreshNotification() {
@@ -165,12 +184,13 @@ class TripService : Service() {
   // Suivi
   // ---------------------------------------------------------------------------
 
+  /**
+   * Relance START_STICKY (intent nul) après la mort du processus. Ce n'est pas un
+   * startForegroundService : sans trajet valide ni alarme, on s'arrête sans passer au premier plan.
+   */
   private fun restartAfterProcessDeath() {
-    val trip = TripStore.load(this)
+    val trip = TripController.loadActive(this)
     if (trip == null) {
-      // Relance « collante » sans trajet : rien à faire. On passe brièvement au premier plan si
-      // le système l'exige, puis on s'arrête.
-      goForeground(tracking = false)
       stopIfIdle()
       return
     }
@@ -181,7 +201,14 @@ class TripService : Service() {
       acquireKeepAlive(this, REASON_ALARM)
       AlarmEngine.main.play(this, trip.program, fullScreen = !AppState.isInForeground)
     }
-    if (goForeground(tracking = true)) startTracking() else stopIfIdle()
+    if (goForegroundTracking()) {
+      startTracking()
+      return
+    }
+    // Typiquement Android 14+ sans « Toujours autoriser » : le type location est refusé hors premier plan.
+    onTrackingRefused()
+    if (keepAliveReasons.isNotEmpty()) goForegroundKeepAlive()
+    stopIfIdle()
   }
 
   private fun startTracking() {
@@ -194,6 +221,7 @@ class TripService : Service() {
     geofence = trip.geofence
     status = trip.status
     tracking = true
+    TripNotification.cancelTrackingInterrupted(this)
     locationAvailable = true
     refreshNotification()
     startLocationUpdates()

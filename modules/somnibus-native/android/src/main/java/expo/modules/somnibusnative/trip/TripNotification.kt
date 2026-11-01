@@ -8,14 +8,17 @@ import android.graphics.Color
 import androidx.core.app.NotificationCompat
 import expo.modules.somnibusnative.NativeTripPhase
 import expo.modules.somnibusnative.NativeTripStatus
-import expo.modules.somnibusnative.alarm.AlarmActionReceiver
 import expo.modules.somnibusnative.core.Notifications
 
-/** Notification persistante du service : ligne, arrêt de réveil, arrêts restants, action « Arrêter ». */
+/**
+ * Notification persistante du service : ligne, arrêt de réveil, arrêts restants. Pas d'action
+ * d'arrêt : toucher la notification ouvre l'app sur l'écran du trajet, où l'arrêt exige un appui
+ * maintenu (décision produit : aucun arrêt de trajet natif depuis la notification).
+ */
 object TripNotification {
   private const val REQUEST_CONTENT = 4301
-  private const val REQUEST_STOP = 4302
   private const val REQUEST_REPOST = 4303
+  private const val REQUEST_INTERRUPTED = 4304
 
   fun build(context: Context, status: NativeTripStatus?, tracking: Boolean): Notification {
     Notifications.ensureChannels(context)
@@ -44,15 +47,38 @@ object TripNotification {
     }
 
     if (tracking) {
-      val stopIntent = Intent(context, AlarmActionReceiver::class.java).setAction(AlarmActionReceiver.ACTION_STOP_TRIP)
-      val stopPi = PendingIntent.getBroadcast(context, REQUEST_STOP, stopIntent, Notifications.immutableFlags())
-      builder.addAction(0, "Arrêter", stopPi)
-
       // Android 14+ : l'utilisateur peut balayer une notification de service ; on la republie.
       val repost = Intent(context, TripService::class.java).setAction(TripService.ACTION_REPOST)
       builder.setDeleteIntent(PendingIntent.getService(context, REQUEST_REPOST, repost, Notifications.immutableFlags()))
     }
     return builder.build()
+  }
+
+  /**
+   * Notification ordinaire (pas de service) quand le système a refusé de reprendre le suivi,
+   * typiquement après une relance sans « Toujours autoriser ». Toucher ouvre l'app, qui relance
+   * le trajet au premier plan.
+   */
+  fun showTrackingInterrupted(context: Context) {
+    Notifications.ensureChannels(context)
+    if (!Notifications.canPostAny(context)) return
+    val builder = NotificationCompat.Builder(context, Notifications.STATUS_CHANNEL_ID)
+      .setSmallIcon(Notifications.smallIcon)
+      .setContentTitle("Suivi interrompu")
+      .setContentText("Ouvre Somnibus pour reprendre le suivi de ton trajet.")
+      .setCategory(NotificationCompat.CATEGORY_STATUS)
+      .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+      .setAutoCancel(true)
+    Notifications.launchAppPendingIntent(context, REQUEST_INTERRUPTED)?.let { builder.setContentIntent(it) }
+    try {
+      Notifications.manager(context).notify(Notifications.TRACKING_INTERRUPTED_NOTIFICATION_ID, builder.build())
+    } catch (e: SecurityException) {
+      // POST_NOTIFICATIONS retirée entre-temps
+    }
+  }
+
+  fun cancelTrackingInterrupted(context: Context) {
+    Notifications.manager(context).cancel(Notifications.TRACKING_INTERRUPTED_NOTIFICATION_ID)
   }
 
   fun title(status: NativeTripStatus): String {
