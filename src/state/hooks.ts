@@ -1,6 +1,6 @@
 import { useCallback, useState, useSyncExternalStore } from 'react';
 
-import type { TripIssue } from '@/application';
+import type { SafetyNetState, TripIssue } from '@/application';
 import {
   createFavorite,
   markFavoriteUsed,
@@ -30,6 +30,15 @@ export function useTripIssues(): readonly TripIssue[] {
   return useSyncExternalStore(
     useCallback((onChange) => trip.subscribe(onChange), [trip]),
     () => trip.getIssues(),
+  );
+}
+
+/** État du filet natif (programmé, non programmé, incertain), relu à chaque notification. */
+export function useSafetyNet(): SafetyNetState {
+  const { trip } = useServices();
+  return useSyncExternalStore(
+    useCallback((onChange) => trip.subscribe(onChange), [trip]),
+    () => trip.getSafetyNet(),
   );
 }
 
