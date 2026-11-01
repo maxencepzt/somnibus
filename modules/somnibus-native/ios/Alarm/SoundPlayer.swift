@@ -1,16 +1,25 @@
 import AVFoundation
 import Foundation
 
-/// Lecture en boucle des sons embarqués (`AVAudioPlayer`), plus des boucles de silence qui
-/// maintiennent l'app active en arrière-plan (mode `audio`).
+/// Lecture en boucle des sons embarqués, plus des boucles de silence qui maintiennent l'app
+/// active en arrière-plan (mode `audio`).
 ///
-/// Thread-safe : `stopHeadphonesSoundImmediately()` est appelée depuis le thread de la
-/// notification de changement de route, tout le reste depuis la file principale.
-/// La session audio est gérée à part (AudioSessionController) par les appelants.
+/// Deux moteurs selon la route :
+/// - 'headphones' : `AVQueuePlayer` + `AVPlayerLooper`. iOS met lui-même en pause un `AVPlayer`
+///   quand la sortie en cours disparaît (débranchement, AirPods rangés) ; cette pause est faite
+///   par le système au moment du changement de route, avant que notre code ne soit prévenu.
+///   C'est le premier rempart contre une fuite dans le haut-parleur.
+/// - 'any' : `AVAudioPlayer`, qui continue sur la nouvelle sortie (voulu : sortie système).
+///
+/// Second rempart : `stopHeadphonesSoundImmediately()`, appelée par AudioRouteObserver sur le
+/// thread de la notification de changement de route, coupe le volume et arrête le lecteur.
+///
+/// Thread-safe (verrou). La session audio est gérée à part (AudioSessionController).
 final class SoundPlayer: @unchecked Sendable {
   enum PlayError: Error, CustomStringConvertible {
     case missingFile(String)
     case noHeadphones
+    case playbackRefused(String)
 
     var description: String {
       switch self {
@@ -18,45 +27,114 @@ final class SoundPlayer: @unchecked Sendable {
         return "Son « \(soundId) » absent du bundle de l'app (config plugin non appliqué ?)"
       case .noHeadphones:
         return "Aucun écouteur : son « écouteurs » non joué"
+      case .playbackRefused(let soundId):
+        return "iOS a refusé de jouer « \(soundId) » (session audio indisponible ?)"
       }
     }
   }
 
+  /// Un son en boucle, quel que soit le moteur.
+  private final class LoopingSound {
+    private let audioPlayer: AVAudioPlayer?
+    private let queuePlayer: AVQueuePlayer?
+    private let looper: AVPlayerLooper?
+
+    init(url: URL, route: SoundRoute, volume: Float) throws {
+      switch route {
+      case .headphones:
+        let player = AVQueuePlayer()
+        player.volume = volume
+        player.automaticallyWaitsToMinimizeStalling = false
+        looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: url))
+        queuePlayer = player
+        audioPlayer = nil
+      case .anyOutput:
+        let player = try AVAudioPlayer(contentsOf: url)
+        player.numberOfLoops = -1
+        player.volume = volume
+        player.prepareToPlay()
+        audioPlayer = player
+        queuePlayer = nil
+        looper = nil
+      }
+    }
+
+    /// Démarre la lecture ; faux si iOS la refuse.
+    func play() -> Bool {
+      if let audioPlayer {
+        return audioPlayer.play()
+      }
+      queuePlayer?.play()
+      return queuePlayer?.error == nil
+    }
+
+    var isPlaying: Bool {
+      if let audioPlayer {
+        return audioPlayer.isPlaying
+      }
+      guard let queuePlayer else { return false }
+      return queuePlayer.timeControlStatus == .playing || queuePlayer.rate > 0
+    }
+
+    func setVolume(_ volume: Float) {
+      audioPlayer?.volume = volume
+      queuePlayer?.volume = volume
+    }
+
+    func stop() {
+      audioPlayer?.volume = 0
+      audioPlayer?.stop()
+      queuePlayer?.volume = 0
+      queuePlayer?.pause()
+      looper?.disableLooping()
+      queuePlayer?.removeAllItems()
+    }
+  }
+
   private let lock = NSLock()
-  private var player: AVAudioPlayer?
+  private var sound: LoopingSound?
   private var playingSpec: SoundSpec?
   private var silentLoops: [String: AVAudioPlayer] = [:]
 
-  /// Son actuellement joué, s'il y en a un.
+  /// Son demandé en ce moment (même si iOS l'a mis en pause).
   var currentSpec: SoundSpec? {
     lock.lock()
     defer { lock.unlock() }
     return playingSpec
   }
 
-  /// Joue `spec` en boucle, en remplaçant le son en cours.
-  /// Route 'headphones' : vérifie la présence d'écouteurs sous le même verrou que la coupure
-  /// d'urgence, pour qu'aucune course ne laisse passer un son dans le haut-parleur.
+  /// Le son sort-il réellement ? (faux si iOS l'a mis en pause ou refusé).
+  var isActuallyPlaying: Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return sound?.isPlaying ?? false
+  }
+
+  /// Joue `spec` en boucle, en remplaçant le son en cours. Lève une erreur si le son n'a pas
+  /// pu démarrer : l'appelant applique alors la vibration de repli.
+  /// Route 'headphones' : la présence d'écouteurs est vérifiée sous le même verrou que la
+  /// coupure d'urgence.
   func play(_ spec: SoundSpec) throws {
     guard let url = BundledSounds.url(for: spec.soundId) else {
       stop()
       throw PlayError.missingFile(spec.soundId)
     }
-    let newPlayer = try AVAudioPlayer(contentsOf: url)
-    newPlayer.numberOfLoops = -1
-    newPlayer.volume = Float(min(1, max(0, spec.volume)))
-    newPlayer.prepareToPlay()
+    let volume = Float(min(1, max(0, spec.volume)))
+    let newSound = try LoopingSound(url: url, route: spec.route, volume: volume)
 
     lock.lock()
     defer { lock.unlock() }
-    player?.stop()
-    player = nil
+    sound?.stop()
+    sound = nil
     playingSpec = nil
     if spec.route == .headphones && !AudioRouteObserver.current().headphones {
       throw PlayError.noHeadphones
     }
-    newPlayer.play()
-    player = newPlayer
+    guard newSound.play() else {
+      newSound.stop()
+      throw PlayError.playbackRefused(spec.soundId)
+    }
+    sound = newSound
     playingSpec = spec
   }
 
@@ -64,15 +142,15 @@ final class SoundPlayer: @unchecked Sendable {
   func setVolume(_ volume: Double) {
     lock.lock()
     defer { lock.unlock() }
-    player?.volume = Float(min(1, max(0, volume)))
+    sound?.setVolume(Float(min(1, max(0, volume))))
     playingSpec?.volume = volume
   }
 
   func stop() {
     lock.lock()
     defer { lock.unlock() }
-    player?.stop()
-    player = nil
+    sound?.stop()
+    sound = nil
     playingSpec = nil
   }
 
@@ -81,31 +159,51 @@ final class SoundPlayer: @unchecked Sendable {
   func stopHeadphonesSoundImmediately() -> Bool {
     lock.lock()
     defer { lock.unlock() }
-    guard let player, playingSpec?.route == .headphones else {
+    guard let sound, playingSpec?.route == .headphones else {
       return false
     }
-    player.volume = 0
-    player.stop()
-    self.player = nil
+    sound.stop()
+    self.sound = nil
     playingSpec = nil
     return true
   }
 
-  /// Relance la lecture après une interruption (le lecteur a été mis en pause par iOS).
+  /// Relance la lecture après une interruption (iOS a mis les lecteurs en pause).
   func resumeIfNeeded() {
     lock.lock()
     defer { lock.unlock() }
-    if let player, !player.isPlaying {
+    if let sound, !sound.isPlaying {
       if playingSpec?.route == .headphones && !AudioRouteObserver.current().headphones {
-        player.stop()
-        self.player = nil
+        sound.stop()
+        self.sound = nil
         playingSpec = nil
       } else {
-        player.play()
+        _ = sound.play()
       }
     }
     for loop in silentLoops.values where !loop.isPlaying {
       loop.play()
+    }
+  }
+
+  /// Après `mediaServicesWereResetNotification`, tous les lecteurs sont inutilisables : on
+  /// recrée les boucles de silence et le son en cours (la session doit déjà être réactivée).
+  func rebuildAfterMediaServicesReset() {
+    lock.lock()
+    let owners = Array(silentLoops.keys)
+    silentLoops.removeAll()
+    let spec = playingSpec
+    sound = nil
+    playingSpec = nil
+    lock.unlock()
+
+    owners.forEach { startSilentLoop(owner: $0) }
+    if let spec {
+      do {
+        try play(spec)
+      } catch {
+        Log.audio.error("Son non recréé après réinitialisation : \(String(describing: error), privacy: .public)")
+      }
     }
   }
 
@@ -115,7 +213,10 @@ final class SoundPlayer: @unchecked Sendable {
   func startSilentLoop(owner: String) {
     lock.lock()
     defer { lock.unlock() }
-    guard silentLoops[owner] == nil else {
+    if let existing = silentLoops[owner] {
+      if !existing.isPlaying {
+        existing.play()
+      }
       return
     }
     guard let url = BundledSounds.url(for: "silence") else {
@@ -129,7 +230,9 @@ final class SoundPlayer: @unchecked Sendable {
       // éventuelle d'un lecteur muet.
       loop.volume = 0.1
       loop.prepareToPlay()
-      loop.play()
+      if !loop.play() {
+        Log.audio.error("Boucle de silence refusée par iOS (\(owner, privacy: .public))")
+      }
       silentLoops[owner] = loop
     } catch {
       Log.audio.error("Boucle de silence : \(error.localizedDescription, privacy: .public)")

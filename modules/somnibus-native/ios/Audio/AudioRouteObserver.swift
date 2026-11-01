@@ -19,6 +19,8 @@ final class AudioRouteObserver {
   var onHeadphonesLost: (() -> Void)?
   /// Fin d'une interruption (appel, Siri) : la lecture peut reprendre.
   var onInterruptionEnded: (() -> Void)?
+  /// Services média réinitialisés par iOS : session et lecteurs sont à recréer.
+  var onMediaServicesReset: (() -> Void)?
 
   init(soundPlayer: SoundPlayer) {
     self.soundPlayer = soundPlayer
@@ -112,7 +114,7 @@ final class AudioRouteObserver {
     ) { [weak self] _ in
       Log.audio.error("Services média réinitialisés par iOS")
       MainActor.assumeIsolated {
-        self?.onInterruptionEnded?()
+        self?.onMediaServicesReset?()
       }
     })
 
