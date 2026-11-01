@@ -5,6 +5,10 @@
 import { offsetPoint } from '../geo/distance';
 import type { GeoPoint } from '../geo/types';
 import type { Line, Pattern, Station, StationId, TransitNetwork } from '../network/types';
+import { planTrip } from '../planning/planTrip';
+import type { TripPlan, WakeStopsBefore } from '../planning/types';
+import type { EpochMs } from '../shared/time';
+import type { LocationFix, LocationSource } from '../trigger/types';
 
 /** Point de référence : place de la Nation. */
 export const PARIS: GeoPoint = { lat: 48.848, lon: 2.3959 };
@@ -143,3 +147,29 @@ export const lineOf = (net: TransitNetwork, id: string): Line => {
   if (found === undefined) throw new Error(`Ligne de test inconnue : ${id}`);
   return found;
 };
+
+/** Lundi 2 novembre 2026, 7 h 30 UTC. */
+export const T0 = 1_793_604_600_000;
+
+/** Trajet m0 → m5 sur le métro de test (réveil à m4 par défaut), planifié à T0. */
+export const metroPlan = (wakeStopsBefore: WakeStopsBefore = 1, now: EpochMs = T0): TripPlan => {
+  const result = planTrip(
+    metroNetwork(),
+    {
+      lineId: 'M',
+      origin: { kind: 'station', stationId: 'm0' },
+      destinationId: 'm5',
+      wakeStopsBefore,
+    },
+    now,
+  );
+  if (!result.ok) throw new Error(`Plan de test invalide : ${result.error.code}`);
+  return result.value;
+};
+
+export const fix = (
+  position: GeoPoint,
+  timestamp: EpochMs,
+  accuracyMeters = 20,
+  source: LocationSource = 'gps',
+): LocationFix => ({ position, timestamp, accuracyMeters, source });
