@@ -7,11 +7,13 @@ import {
   lineGroupsOf,
   planErrorMessage,
   recentLinesOf,
-  signalOf,
+  safetyNetLabel,
+  safetyNetSentence,
+  signalView,
   unexpectedStartMessage,
 } from './format';
 import { preflightFixOf, preflightIssueOf, proceedLabelOf } from './preflightCopy';
-import { tripIssueView } from './useActiveTripViewModels';
+import { playbackFailedNotice, tripIssueView } from './useActiveTripViewModels';
 
 const network = fixture as unknown as TransitNetwork;
 
@@ -46,17 +48,34 @@ describe('format', () => {
     expect(formatClock(at)).toBe('08:05');
   });
 
-  it('describes the signal in words', () => {
-    const fix = (accuracyMeters: number) => ({
+  it('describes the signal computed by the domain in words', () => {
+    const fix = (accuracyMeters: number, timestamp = 0) => ({
       position: { lat: 0, lon: 0 },
       accuracyMeters,
-      timestamp: 0,
+      timestamp,
       source: 'gps' as const,
     });
-    expect(signalOf(null).quality).toBe('none');
-    expect(signalOf(fix(20))).toEqual({ quality: 'good', label: 'précis (GPS)' });
-    expect(signalOf(fix(400))).toEqual({ quality: 'approximate', label: 'approximatif (réseau)' });
-    expect(signalOf(fix(3000))).toEqual({ quality: 'none', label: 'faible' });
+    expect(signalView(null, 0).quality).toBe('none');
+    expect(signalView(fix(20), 1000)).toEqual({ quality: 'good', label: 'précis (GPS)' });
+    expect(signalView(fix(400), 1000)).toEqual({
+      quality: 'approximate',
+      label: 'approximatif (réseau)',
+    });
+    expect(signalView(fix(5000), 1000)).toEqual({ quality: 'none', label: 'faible' });
+    expect(signalView(fix(20), 120_000).label).toBe('perdu depuis plus d’une minute');
+  });
+
+  it('states the safety net exactly as known', () => {
+    const at = new Date(2026, 10, 2, 8, 42).getTime();
+    expect(safetyNetLabel({ status: 'scheduled', nativeAt: at })).toBe('08:42');
+    expect(safetyNetLabel({ status: 'notScheduled', nativeAt: null })).toBe('non programmée');
+    expect(safetyNetLabel({ status: 'unknown', nativeAt: at })).toBe('08:42 (non confirmée)');
+    expect(safetyNetSentence({ status: 'notScheduled', nativeAt: null })).toBe(
+      "Aucune alarme de secours n'est programmée.",
+    );
+    expect(safetyNetSentence({ status: 'unknown', nativeAt: null })).not.toMatch(
+      /reste programmée/,
+    );
   });
 
   it('summarises the alarm mode', () => {
@@ -107,7 +126,7 @@ describe('preflight copy', () => {
       { code: 'BACKGROUND_LOCATION_DENIED', severity: 'info' },
       { code: 'BATTERY_OPTIMIZED', severity: 'info' },
       { code: 'NO_BACKGROUND_PROTECTION', severity: 'warning', permission: 'alarms' },
-      { code: 'NOTIFICATIONS_NOT_REQUESTED', severity: 'info' },
+      { code: 'NOTIFICATIONS_NOT_REQUESTED', severity: 'warning' },
       { code: 'SAFETY_NET_NOT_REQUESTED', severity: 'info', permission: 'exactAlarm' },
     ];
     for (const warning of all) {
@@ -136,24 +155,44 @@ describe('preflight copy', () => {
 });
 
 describe('trip issues copy', () => {
+  const at = new Date(2026, 10, 2, 8, 42).getTime();
+  const scheduled = { status: 'scheduled', nativeAt: at } as const;
+  const none = { status: 'notScheduled', nativeAt: null } as const;
+
   it('says what stopped working and what remains active', () => {
-    const at = new Date(2026, 10, 2, 8, 42).getTime();
     expect(
-      tripIssueView({ kind: 'trackingLost', at: 1, code: 'permissionRevoked', message: 'x' }, at),
+      tripIssueView(
+        { kind: 'trackingLost', at: 1, code: 'permissionRevoked', message: 'x' },
+        scheduled,
+      ),
     ).toEqual({
       id: 'trackingLost-1',
       title: 'Localisation perdue',
       message: "L'alarme de secours reste programmée à 08:42.",
     });
-    expect(tripIssueView({ kind: 'safetyNetNotScheduled', at: 2, message: 'x' }, null).title).toBe(
+    expect(
+      tripIssueView({ kind: 'trackingLost', at: 1, code: 'permissionRevoked', message: 'x' }, none)
+        .message,
+    ).toBe("Aucune alarme de secours n'est programmée.");
+    expect(tripIssueView({ kind: 'safetyNetNotScheduled', at: 2, message: 'x' }, none).title).toBe(
       'Alarme de secours non programmée',
     );
     expect(
-      tripIssueView({ kind: 'commandFailed', at: 3, command: 'UPDATE_STATUS', message: 'x' }, null)
+      tripIssueView({ kind: 'commandFailed', at: 3, command: 'UPDATE_STATUS', message: 'x' }, none)
         .message,
     ).toBe('Le réveil reste actif.');
-    expect(
-      tripIssueView({ kind: 'alarmPlaybackFailed', at: 4, message: 'x' }, null).message,
-    ).toMatch(/reprogrammée/);
+    const technical = tripIssueView(
+      { kind: 'commandFailed', at: 4, command: 'START_TRACKING', message: 'NSError 42' },
+      scheduled,
+    );
+    expect(technical.title).toBe('Incident technique');
+    expect(technical.message).not.toMatch(/NSError|START_TRACKING/);
+  });
+
+  it('tells what replaces an alarm that could not play', () => {
+    expect(playbackFailedNotice(scheduled)).toBe(
+      "L'alarme n'a pas pu jouer : l'alarme de secours sonnera à 08:42.",
+    );
+    expect(playbackFailedNotice(none)).toMatch(/aucune alarme de secours/);
   });
 });

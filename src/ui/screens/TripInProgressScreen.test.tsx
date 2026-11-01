@@ -20,7 +20,7 @@ function props(overrides: Partial<TripInProgressScreenProps> = {}): TripInProgre
     headsign: 'La Défense',
     stopsBeforeWake: 3,
     stops,
-    safetyNetTime: '8 h 42',
+    safetyNetLabel: '8 h 42',
     signal: { quality: 'approximate', label: 'approximatif (réseau)' },
     onStop: jest.fn(),
     ...overrides,

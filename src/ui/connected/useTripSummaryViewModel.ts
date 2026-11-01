@@ -3,9 +3,8 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   findDuplicate,
   findLine,
-  MAX_ORIGIN_DISTANCE_METERS,
-  nearestLineStation,
   planTrip,
+  resolveOrigin,
   type StationId,
   type WakeStopsBefore,
 } from '@/domain';
@@ -68,22 +67,18 @@ export function useTripSummaryViewModel(
           });
           return;
         }
-        const nearest = nearestLineStation(network, line, current.position);
-        if (nearest === null) {
-          setPositionOrigin({ status: 'missing', reason: POSITION_MISSING });
-          return;
-        }
-        if (nearest.distanceMeters > MAX_ORIGIN_DISTANCE_METERS) {
+        const resolved = resolveOrigin(network, line.id, current.position);
+        if (resolved.ok) {
           setPositionOrigin({
-            status: 'missing',
-            reason: planErrorMessage({
-              code: 'ORIGIN_TOO_FAR',
-              distanceMeters: nearest.distanceMeters,
-            }),
+            status: 'ready',
+            stationId: resolved.value.stationId,
+            fromPosition: true,
           });
-          return;
+        } else if (resolved.error.code === 'ORIGIN_TOO_FAR') {
+          setPositionOrigin({ status: 'missing', reason: planErrorMessage(resolved.error) });
+        } else {
+          setPositionOrigin({ status: 'missing', reason: POSITION_MISSING });
         }
-        setPositionOrigin({ status: 'ready', stationId: nearest.station.id, fromPosition: true });
       })
       .catch(() => {
         if (active) {

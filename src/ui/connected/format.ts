@@ -2,13 +2,16 @@
  * Passage du domaine aux view-models : libellés français, regroupements, formats.
  * Fonctions pures, testées à part.
  */
+import type { SafetyNetState } from '@/application';
 import {
   findLine,
+  signalOf,
   type AlarmSettings,
   type EpochMs,
   type Line,
   type LocationFix,
   type PlanError,
+  type SignalQuality as DomainSignalQuality,
   type SoundId,
   type TransitMode,
   type TransitNetwork,
@@ -99,17 +102,52 @@ export function formatDateTime(at: EpochMs): string {
   return `${date.getDate()} ${months[date.getMonth()] ?? ''} ${formatClock(at)}`;
 }
 
-export const PRECISE_FIX_METERS = 50;
-export const WEAK_FIX_METERS = 1_500;
+const SIGNAL_VIEWS: Readonly<
+  Record<DomainSignalQuality, { quality: SignalQuality; label: string }>
+> = {
+  none: { quality: 'none', label: 'aucune position pour l’instant' },
+  precise: { quality: 'good', label: 'précis (GPS)' },
+  approximate: { quality: 'approximate', label: 'approximatif (réseau)' },
+  weak: { quality: 'none', label: 'faible' },
+  stale: { quality: 'none', label: 'perdu depuis plus d’une minute' },
+};
 
-/** Qualité du signal, dite en texte. */
-export function signalOf(fix: LocationFix | null): { quality: SignalQuality; label: string } {
-  if (fix === null) return { quality: 'none', label: 'aucune position pour l’instant' };
-  if (fix.accuracyMeters <= PRECISE_FIX_METERS) return { quality: 'good', label: 'précis (GPS)' };
-  if (fix.accuracyMeters <= WEAK_FIX_METERS) {
-    return { quality: 'approximate', label: 'approximatif (réseau)' };
+/** Qualité du signal (calculée par le domaine), dite en texte. */
+export function signalView(
+  fix: LocationFix | null,
+  now: EpochMs,
+): { quality: SignalQuality; label: string } {
+  return SIGNAL_VIEWS[signalOf(fix, now)];
+}
+
+/** Ligne « Alarme de secours : … » d'après l'état réel du filet natif. */
+export function safetyNetLabel(net: SafetyNetState): string {
+  switch (net.status) {
+    case 'scheduled':
+      return net.nativeAt !== null ? formatClock(net.nativeAt) : 'programmée';
+    case 'notScheduled':
+      return 'non programmée';
+    case 'unknown':
+      return net.nativeAt !== null
+        ? `${formatClock(net.nativeAt)} (non confirmée)`
+        : 'état inconnu';
   }
-  return { quality: 'none', label: 'faible' };
+}
+
+/** Phrase sur ce qui reste actif côté filet, sans jamais affirmer plus que l'état connu. */
+export function safetyNetSentence(net: SafetyNetState): string {
+  switch (net.status) {
+    case 'scheduled':
+      return net.nativeAt !== null
+        ? `L'alarme de secours reste programmée à ${formatClock(net.nativeAt)}.`
+        : "L'alarme de secours reste programmée.";
+    case 'notScheduled':
+      return "Aucune alarme de secours n'est programmée.";
+    case 'unknown':
+      return net.nativeAt !== null
+        ? `L'alarme de secours devrait sonner à ${formatClock(net.nativeAt)}, sans certitude.`
+        : "L'état de l'alarme de secours est inconnu.";
+  }
 }
 
 export const VIBRATION_LABELS: Readonly<Record<VibrationPatternId, string>> = {

@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 
-import type { TripIssue } from '@/application';
-import { statusOfState, type EpochMs, type TripState } from '@/domain';
-import { useServices, useTripIssues, useTripState } from '@/state';
+import type { SafetyNetState, TripIssue } from '@/application';
+import { statusOfState, type TripState } from '@/domain';
+import { useSafetyNet, useServices, useTripIssues, useTripState } from '@/state';
 
 import type { TimelineStop } from '../components/StopTimeline';
 import type { AlarmScreenProps } from '../screens/AlarmScreen';
 import type { TripInProgressScreenProps, TripIssueView } from '../screens/TripInProgressScreen';
-import { formatClock, signalOf, toPickerLine } from './format';
+import { formatClock, safetyNetLabel, safetyNetSentence, signalView, toPickerLine } from './format';
 
 /** Durée du bandeau « Annuler » après le départ (parcours P1). */
 export const UNDO_WINDOW_MS = 5_000;
@@ -37,18 +37,15 @@ export function timelineOf(state: ActiveState): readonly TimelineStop[] {
 }
 
 /**
- * Incident du trajet en texte clair : ce qui ne marche plus, puis ce qui reste actif.
- * `safetyNetAt` : heure du filet si un filet est programmé.
+ * Incident du trajet en texte clair : ce qui ne marche plus, puis ce qui reste actif, d'après
+ * l'état réel du filet (jamais « reste programmée » si ce n'est pas le cas).
  */
-export function tripIssueView(issue: TripIssue, safetyNetAt: EpochMs | null): TripIssueView {
+export function tripIssueView(issue: TripIssue, net: SafetyNetState): TripIssueView {
   const id = `${issue.kind}-${issue.at}`;
-  const net =
-    safetyNetAt !== null
-      ? `L'alarme de secours reste programmée à ${formatClock(safetyNetAt)}.`
-      : "L'alarme de secours reste programmée.";
+  const remains = safetyNetSentence(net);
   switch (issue.kind) {
     case 'trackingLost':
-      return { id, title: 'Localisation perdue', message: net };
+      return { id, title: 'Localisation perdue', message: remains };
     case 'safetyNetNotScheduled':
       return {
         id,
@@ -57,11 +54,9 @@ export function tripIssueView(issue: TripIssue, safetyNetAt: EpochMs | null): Tr
           'Seul le suivi de ta position pourra te réveiller : garde l’app ouverte si possible.',
       };
     case 'alarmPlaybackFailed':
-      return {
-        id,
-        title: "L'alarme n'a pas pu jouer",
-        message: "L'alarme de secours est reprogrammée dans quelques secondes.",
-      };
+      return { id, title: "L'alarme n'a pas pu jouer", message: remains };
+    case 'restoreFailed':
+      return { id, title: 'Trajet interrompu', message: remains };
     case 'commandFailed':
       if (issue.command === 'SHOW_STATUS' || issue.command === 'UPDATE_STATUS') {
         return {
@@ -73,11 +68,36 @@ export function tripIssueView(issue: TripIssue, safetyNetAt: EpochMs | null): Tr
       return {
         id,
         title: 'Incident technique',
-        message: `${net} Détail dans le journal des trajets.`,
+        message: `${remains} Détail dans le journal des trajets.`,
       };
     default:
-      return { id, title: 'Incident pendant le trajet', message: net };
+      return { id, title: 'Incident pendant le trajet', message: remains };
   }
+}
+
+/** Avertissement de l'écran d'alarme quand le son n'a pas pu démarrer. */
+export function playbackFailedNotice(net: SafetyNetState): string {
+  switch (net.status) {
+    case 'scheduled':
+      return net.nativeAt !== null
+        ? `L'alarme n'a pas pu jouer : l'alarme de secours sonnera à ${formatClock(net.nativeAt)}.`
+        : "L'alarme n'a pas pu jouer : l'alarme de secours va sonner.";
+    case 'notScheduled':
+      return "L'alarme n'a pas pu jouer et aucune alarme de secours n'est programmée.";
+    case 'unknown':
+      return "L'alarme n'a pas pu jouer : l'alarme de secours devrait sonner, sans certitude.";
+  }
+}
+
+/** Heure courante, relue régulièrement (signal périmé). */
+function useNow(intervalMs: number): number {
+  const { clock } = useServices();
+  const [now, setNow] = useState(() => clock.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(clock.now()), intervalMs);
+    return () => clearInterval(timer);
+  }, [clock, intervalMs]);
+  return now;
 }
 
 /** Le bandeau « Annuler » reste visible pendant les 5 premières secondes du trajet. */
@@ -108,6 +128,9 @@ export function useTripInProgressViewModel(
   const { trip, tracking } = useServices();
   const state = useTripState();
   const issues = useTripIssues();
+  const net = useSafetyNet();
+  const now = useNow(15_000);
+  const { clock } = useServices();
   const active = state.phase === 'riding' || state.phase === 'alarming' ? state : null;
   const undoVisible = useUndoVisible(active?.startedAt ?? null);
 
@@ -120,14 +143,12 @@ export function useTripInProgressViewModel(
       headsign: active.plan.headsign,
       stopsBeforeWake: status?.stopsBeforeWake ?? 0,
       stops: timelineOf(active),
-      safetyNetTime: active.phase === 'riding' ? formatClock(active.safetyNetAt) : null,
-      signal: signalOf(active.progress.lastFix),
+      safetyNetLabel: safetyNetLabel(net),
+      signal: signalView(active.progress.lastFix, Math.max(now, clock.now())),
       undoVisible: undoVisible && active.phase === 'riding',
       onUndo: () => void trip.cancel(),
       simulated: tracking.activeSource === 'simulated',
-      issues: issues.map((issue) =>
-        tripIssueView(issue, active.phase === 'riding' ? active.safetyNetAt : null),
-      ),
+      issues: issues.map((issue) => tripIssueView(issue, net)),
       startNotice: options.startNotice ?? null,
       onStop: () => void trip.cancel(),
     },
@@ -146,6 +167,7 @@ export type AlarmViewModel =
 export function useAlarmViewModel(): AlarmViewModel {
   const { trip } = useServices();
   const state = useTripState();
+  const net = useSafetyNet();
   if (state.phase === 'awake' || state.phase === 'cancelled') return { status: 'ending' };
   if (state.phase !== 'alarming') return { status: 'inactive' };
   const { plan, program } = state;
@@ -156,10 +178,7 @@ export function useAlarmViewModel(): AlarmViewModel {
       title: 'Descends à',
       stationName: destination,
       detail: lowerFirst(program.body),
-      notice:
-        state.playbackFailed === true
-          ? "L'alarme n'a pas pu jouer : l'alarme de secours sonne dans quelques secondes."
-          : null,
+      notice: state.playbackFailed === true ? playbackFailedNotice(net) : null,
       onAcknowledge: () => void trip.acknowledge(),
     },
   };

@@ -11,11 +11,11 @@ import {
   type PermissionStatus,
   type TransitNetwork,
 } from '@/domain';
-import { useFavorites, useServices } from '@/state';
+import { useFavorites, useServices, useTripIssues } from '@/state';
 
 import type { FavoriteCardModel } from '../components/FavoriteCard';
 import type { HomeScreenProps, PermissionWarning } from '../screens/HomeScreen';
-import { stationName, toPickerLine } from './format';
+import { formatClock, stationName, toPickerLine } from './format';
 import { useTripLauncher, type TripLauncher, type TripStartedHandler } from './useTripLauncher';
 
 function cardOf(
@@ -118,7 +118,9 @@ export function useHomeViewModel(options: {
   onOpenAlarmSettings: () => void;
   onTripStarted?: TripStartedHandler | undefined;
 }): HomeViewModel {
-  const { network, permissions, positions, clock, deviceInfo, tracking } = useServices();
+  const { network, permissions, positions, clock, deviceInfo, tracking, trip } = useServices();
+  const issues = useTripIssues();
+  const restoreFailed = issues.find((issue) => issue.kind === 'restoreFailed');
   const { favorites, markUsed, remove } = useFavorites();
   const launcher = useTripLauncher(options);
   const [warning, setWarning] = useState<HomeWarning | null>(null);
@@ -179,38 +181,44 @@ export function useHomeViewModel(options: {
   }, [warning, permissions, refreshPermissions]);
 
   const { busy, setPreparing, launch } = launcher;
-  const onStartFavorite = useCallback(
-    async (id: string) => {
-      const favorite = favorites.find((f) => f.id === id);
-      if (!favorite || busy) return;
-      setMessage(null);
-      setPreparing(true);
-      let position = null;
-      try {
-        position =
-          favorite.originId === null ? ((await positions.current())?.position ?? null) : null;
-      } catch {
-        position = null;
-      } finally {
-        setPreparing(false);
-      }
-      const request = favoriteToTripRequest(favorite, position);
-      if (!request.ok) {
-        setMessage(
-          'Position introuvable : impossible de savoir d’où tu pars. Lance un nouveau trajet pour choisir ta station.',
-        );
-        return;
-      }
-      await launch(request.value, () => markUsed(id));
-    },
-    [favorites, busy, setPreparing, launch, positions, markUsed],
-  );
+  const onStartFavorite = async (id: string) => {
+    const favorite = favorites.find((f) => f.id === id);
+    if (!favorite || busy) return;
+    setMessage(null);
+    setPreparing(true);
+    let position = null;
+    try {
+      position =
+        favorite.originId === null ? ((await positions.current())?.position ?? null) : null;
+    } catch {
+      position = null;
+    } finally {
+      setPreparing(false);
+    }
+    const request = favoriteToTripRequest(favorite, position);
+    if (!request.ok) {
+      setMessage(
+        'Position introuvable : impossible de savoir d’où tu pars. Lance un nouveau trajet pour choisir ta station.',
+      );
+      return;
+    }
+    await launch(request.value, () => markUsed(id));
+  };
 
   return {
     favorites: cards,
     permissionWarning: warning,
     onFixPermission,
     demoNetwork: isDemoNetwork(network),
+    interruptedTrip:
+      restoreFailed?.kind === 'restoreFailed'
+        ? `Somnibus n'a pas pu reprendre ton trajet. ${
+            restoreFailed.nativeSafetyNetAt !== null
+              ? `L'alarme de secours devrait sonner à ${formatClock(restoreFailed.nativeSafetyNetAt)}, sans certitude.`
+              : "Rien ne garantit qu'une alarme de secours sonnera."
+          } Relance le trajet si tu es encore dans le train.`
+        : null,
+    onDismissInterrupted: () => trip.dismissIssues(),
     simulated,
     message: message ?? launcher.message,
     onDismissMessage: () => {

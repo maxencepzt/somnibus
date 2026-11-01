@@ -125,6 +125,8 @@ export function preflightFixOf(warnings: readonly PreflightWarning[]): Preflight
       return { kind: 'settings', permission: 'locationForeground', label: 'Ouvrir les réglages' };
     case 'NOTIFICATIONS_DENIED':
       return { kind: 'settings', permission: 'notifications', label: 'Ouvrir les réglages' };
+    case 'NOTIFICATIONS_NOT_REQUESTED':
+      return { kind: 'request', permission: 'notifications', label: 'Autoriser les notifications' };
     case 'SAFETY_NET_UNAVAILABLE':
       return { kind: 'settings', permission: main.permission, label: 'Ouvrir les réglages' };
     case 'NO_BACKGROUND_PROTECTION':

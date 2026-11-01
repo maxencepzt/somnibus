@@ -27,6 +27,9 @@ export interface HomeScreenProps {
   readonly onNewTrip: () => void;
   readonly onOpenSettings: () => void;
   readonly onFixPermission: () => void;
+  /** Le trajet en cours n'a pas pu être repris au démarrage. */
+  readonly interruptedTrip?: string | null | undefined;
+  readonly onDismissInterrupted?: (() => void) | undefined;
   /** Positions simulées au prochain trajet (banc d'essai). */
   readonly simulated?: boolean | undefined;
   /** Réseau de démonstration embarqué : quelques lignes seulement. */
@@ -49,6 +52,8 @@ export function HomeScreen({
   onFixPermission,
   demoNetwork = false,
   simulated = false,
+  interruptedTrip,
+  onDismissInterrupted,
   message,
   onDismissMessage,
   busy = false,
@@ -69,6 +74,15 @@ export function HomeScreen({
         />
       }
     >
+      {interruptedTrip !== undefined && interruptedTrip !== null ? (
+        <Banner
+          title="Trajet interrompu"
+          message={interruptedTrip}
+          actionLabel={onDismissInterrupted !== undefined ? 'Compris' : undefined}
+          onAction={onDismissInterrupted}
+        />
+      ) : null}
+
       {message !== undefined && message !== null ? (
         <Banner
           title={message}

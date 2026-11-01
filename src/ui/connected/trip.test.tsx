@@ -135,7 +135,7 @@ describe('active trip and alarm, connected', () => {
     expect(vm.props.stops[0]).toMatchObject({ name: 'Nation', state: 'current', role: 'origin' });
     expect(vm.props.stops.at(-2)).toMatchObject({ name: 'Esplanade de la Défense', role: 'wake' });
     expect(vm.props.signal).toEqual({ quality: 'none', label: 'aucune position pour l’instant' });
-    expect(vm.props.safetyNetTime).toMatch(/^\d\d:\d\d$/);
+    expect(vm.props.safetyNetLabel).toMatch(/^\d\d:\d\d$/);
     expect(vm.props.undoVisible).toBe(true);
     expect(vm.props.simulated).toBe(false);
   });
@@ -193,6 +193,33 @@ describe('active trip and alarm, connected', () => {
     ).toBeOnTheScreen();
     await userEvent.setup().press(screen.getByRole('button', { name: 'Je suis réveillé' }));
     await waitFor(() => expect(rig.services.trip.getState().phase).toBe('awake'));
+  });
+});
+
+describe('alarm that cannot play', () => {
+  let rig: TestRig;
+  afterEach(() => rig.dispose());
+
+  it('keeps the alarm screen and says when the safety net will ring', async () => {
+    rig = await createTestRig();
+    rig.player.play = async () => {
+      throw new Error('session audio refusée');
+    };
+    await startTrip(rig);
+    await act(async () => {
+      rig.device.fixes.emit({
+        position: { lat: 48.88814, lon: 2.24979 },
+        accuracyMeters: 20,
+        timestamp: rig.clock.now(),
+        source: 'gps',
+      });
+      await rig.services.trip.settled();
+    });
+    await renderWithRig(<AlarmHarness />, rig);
+    expect(rig.services.trip.getState()).toMatchObject({ phase: 'alarming', playbackFailed: true });
+    expect(
+      screen.getByText(/^L'alarme n'a pas pu jouer : l'alarme de secours sonnera à \d\d:\d\d\.$/),
+    ).toBeOnTheScreen();
   });
 });
 

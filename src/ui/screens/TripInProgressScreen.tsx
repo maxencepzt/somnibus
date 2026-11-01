@@ -26,8 +26,8 @@ export interface TripInProgressScreenProps {
   /** Arrêts restants avant l'arrêt de réveil. */
   readonly stopsBeforeWake: number;
   readonly stops: readonly TimelineStop[];
-  /** Heure de l'alarme de secours, déjà formatée (« 8 h 42 »), ou null si non programmée. */
-  readonly safetyNetTime: string | null;
+  /** État de l'alarme de secours, déjà formulé : « 08:42 », « non programmée », « 08:42 (non confirmée) ». */
+  readonly safetyNetLabel: string;
   /** Qualité du signal, dite en texte : « bon (GPS) », « approximatif (réseau) », « aucun ». */
   readonly signal: { readonly quality: SignalQuality; readonly label: string };
   /** Bandeau « Annuler » des premières secondes (parcours P1). */
@@ -53,7 +53,7 @@ export function TripInProgressScreen({
   headsign,
   stopsBeforeWake,
   stops,
-  safetyNetTime,
+  safetyNetLabel,
   signal,
   undoVisible = false,
   onUndo,
@@ -150,11 +150,7 @@ export function TripInProgressScreen({
       <StopTimeline stops={stops} />
 
       <View style={{ gap: spacing.xxs }}>
-        <Text color="textMuted">
-          {safetyNetTime !== null
-            ? `Alarme de secours : ${safetyNetTime}`
-            : 'Alarme de secours : non programmée'}
-        </Text>
+        <Text color="textMuted">{`Alarme de secours : ${safetyNetLabel}`}</Text>
         <Text color={signal.quality === 'none' ? 'danger' : 'textMuted'}>
           {`Signal : ${signal.label}`}
         </Text>

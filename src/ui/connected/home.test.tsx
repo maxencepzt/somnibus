@@ -1,5 +1,7 @@
 import { act, screen, userEvent, waitFor } from '@testing-library/react-native';
 
+import { buildAlarmProgramForPlan, DEFAULT_ALARM_SETTINGS, planTrip } from '@/domain';
+
 import { HomeScreen } from '../screens/HomeScreen';
 import { PreflightSheet } from '../screens/PreflightSheet';
 import {
@@ -166,6 +168,41 @@ describe('home, connected', () => {
     ).toBeOnTheScreen();
     await userEvent.setup().press(screen.getByRole('button', { name: 'Corriger' }));
     expect(rig.permissions.settingsOpened).toEqual(['exactAlarm']);
+  });
+
+  it('tells that a trip could not be resumed, until dismissed', async () => {
+    rig = await createTestRig();
+    const plan = planTrip(
+      rig.services.network,
+      {
+        lineId: METRO_1,
+        destinationId: STATIONS.laDefense,
+        origin: { kind: 'station', stationId: STATIONS.nation },
+        wakeStopsBefore: 1,
+      },
+      rig.clock.now(),
+    );
+    if (!plan.ok) throw new Error('plan attendu');
+    rig.device.restorable = {
+      sessionId: 'old',
+      plan: plan.value,
+      program: buildAlarmProgramForPlan(
+        DEFAULT_ALARM_SETTINGS,
+        { headphones: true, kind: 'wired' },
+        plan.value,
+      ),
+      alarming: false,
+    };
+    rig.device.start = async () => {
+      throw new Error('service tué');
+    };
+    expect(await rig.services.trip.restore()).toBe(false);
+    await renderWithRig(<HomeHarness />, rig);
+    expect(screen.getByLabelText(/^Attention : Trajet interrompu/)).toBeOnTheScreen();
+    expect(screen.getByText(/devrait sonner à \d\d:\d\d, sans certitude/)).toBeOnTheScreen();
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Compris' }));
+    expect(screen.queryByLabelText(/Trajet interrompu/)).not.toBeOnTheScreen();
+    expect(rig.services.trip.getIssues()).toEqual([]);
   });
 
   it('shows the simulated mode while it is on', async () => {
