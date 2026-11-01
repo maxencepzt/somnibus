@@ -43,7 +43,7 @@ export type PreflightWarning =
    * l'alarme plein écran ne s'ouvre pas écran verrouillé. `preflightChecks` émet 'warning' ;
    * 'info' reste accepté par le type le temps que l'UI mette à jour ses tests.
    */
-  | { readonly code: 'NOTIFICATIONS_NOT_REQUESTED'; readonly severity: 'warning' | 'info' }
+  | { readonly code: 'NOTIFICATIONS_NOT_REQUESTED'; readonly severity: 'warning' }
   /** Alarme système jamais demandée : à demander pour activer le filet. */
   | {
       readonly code: 'SAFETY_NET_NOT_REQUESTED';
