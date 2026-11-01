@@ -110,7 +110,7 @@ function restore(
   const tracking: TripCommand = { type: 'START_TRACKING', plan, program };
   if (!alarming) {
     return {
-      state: { phase: 'riding', ...base, safetyNetAt: plan.safetyNetAt },
+      state: { phase: 'riding', ...base, safetyNetAt: plan.safetyNetAt, restored: true },
       commands: [tracking, { type: 'SHOW_STATUS', status: toTripStatus(plan, 0, 'riding') }],
     };
   }
@@ -196,9 +196,13 @@ export function reduceTrip(state: TripState, event: TripEvent): Transition {
           }
         : ignore(state);
     case 'TRACKING_FAILED':
-      return state.phase === 'riding'
-        ? { state: { phase: 'idle' }, commands: STOP_EVERYTHING }
-        : ignore(state);
+      if (state.phase !== 'riding') return ignore(state);
+      // Trajet repris : le filet natif est la seule protection qui reste. Ni CANCEL_SAFETY_NET
+      // ni STOP_TRACKING (l'arrêt natif du trajet annule aussi le filet).
+      return {
+        state: { phase: 'idle' },
+        commands: state.restored === true ? [{ type: 'END_STATUS' }] : STOP_EVERYTHING,
+      };
     case 'HEADPHONES_LOST':
       return state.phase === 'alarming' && !state.headphonesLost
         ? { state: { ...state, headphonesLost: true }, commands: [] }

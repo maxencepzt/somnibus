@@ -37,6 +37,8 @@ export type TripState =
       readonly startedAt: EpochMs;
       /** Échéance courante du filet (recalculée quand la progression avance). */
       readonly safetyNetAt: EpochMs;
+      /** Ajout : trajet repris après un redémarrage (RESTORE) ; le filet natif est déjà armé. */
+      readonly restored?: boolean;
     }
   | {
       readonly phase: 'alarming';

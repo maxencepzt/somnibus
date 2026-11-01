@@ -38,8 +38,12 @@ export type PreflightWarning =
       readonly severity: 'warning';
       readonly permission: 'alarms' | 'exactAlarm';
     }
-  /** Notifications jamais demandées : à demander avant de partir. */
-  | { readonly code: 'NOTIFICATIONS_NOT_REQUESTED'; readonly severity: 'info' }
+  /**
+   * Notifications jamais demandées : à demander avant de partir. Sur Android 13+, sans elles,
+   * l'alarme plein écran ne s'ouvre pas écran verrouillé. `preflightChecks` émet 'warning' ;
+   * 'info' reste accepté par le type le temps que l'UI mette à jour ses tests.
+   */
+  | { readonly code: 'NOTIFICATIONS_NOT_REQUESTED'; readonly severity: 'warning' | 'info' }
   /** Alarme système jamais demandée : à demander pour activer le filet. */
   | {
       readonly code: 'SAFETY_NET_NOT_REQUESTED';
@@ -91,7 +95,7 @@ export function preflightChecks(
   if (permissions.notifications === 'denied') {
     warnings.push({ code: 'NOTIFICATIONS_DENIED', severity: 'warning' });
   } else if (permissions.notifications === 'notDetermined') {
-    warnings.push({ code: 'NOTIFICATIONS_NOT_REQUESTED', severity: 'info' });
+    warnings.push({ code: 'NOTIFICATIONS_NOT_REQUESTED', severity: 'warning' });
   }
   if (deniedNet !== undefined && noAlways) {
     warnings.push({ code: 'NO_BACKGROUND_PROTECTION', severity: 'warning', permission: deniedNet });

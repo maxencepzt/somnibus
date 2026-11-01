@@ -26,12 +26,14 @@ export * from './network/demo';
 export * from './network/queries';
 
 // Planification
+export * from './planning/origin';
 export * from './planning/planTrip';
 export * from './planning/safetyNet';
 
 // Déclenchement
 export * from './trigger/zone';
 export * from './trigger/evaluateFix';
+export * from './trigger/signal';
 
 // Alarme
 export * from './alarm/patterns';
