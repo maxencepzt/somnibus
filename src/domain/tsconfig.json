@@ -1,0 +1,12 @@
+{
+  "//": "Garde-fou : le domaine est du TypeScript pur, sans DOM ni types React Native.",
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": [],
+    "jsx": "preserve",
+    "noEmit": true
+  },
+  "include": ["./**/*.ts"],
+  "exclude": ["./**/*.test.ts"]
+}
