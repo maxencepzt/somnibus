@@ -1,9 +1,17 @@
-import { Text, View } from 'react-native';
+import { router } from 'expo-router';
 
-export default function Home() {
+import { useHomePreview } from '@/ui/preview/useHomePreview';
+import { HomeScreen } from '@/ui/screens/HomeScreen';
+
+export default function HomeRoute() {
+  const vm = useHomePreview();
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-      <Text>Somnibus</Text>
-    </View>
+    <HomeScreen
+      {...vm}
+      onStartFavorite={() => router.push('/trip/active')}
+      onNewTrip={() => router.push('/trip/line')}
+      onOpenSettings={() => router.push('/settings')}
+      onFixPermission={() => router.push('/onboarding')}
+    />
   );
 }
