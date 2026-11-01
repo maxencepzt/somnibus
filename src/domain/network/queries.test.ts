@@ -2,6 +2,7 @@ import {
   at,
   lineOf,
   line,
+  METRO_IDS,
   metroNetwork,
   network,
   pattern,
@@ -11,6 +12,7 @@ import {
 import {
   findLine,
   lineServesStation,
+  lineStations,
   lineStationIds,
   nearestLineStation,
   patternsServing,
@@ -67,6 +69,37 @@ describe('lineStationIds', () => {
   it('returns an empty list for a direction without patterns', () => {
     const oneWay = line({ id: 'O', patterns: [pattern({ id: 'p', stationIds: ['a', 'b'] })] });
     expect(lineStationIds(oneWay, 1)).toEqual([]);
+  });
+});
+
+describe('lineStations', () => {
+  it('lists a two-way line once, in the order of direction 0', () => {
+    expect(lineStations(lineOf(metroNetwork(), 'M'))).toEqual(METRO_IDS);
+  });
+
+  it('includes stations served in one direction only', () => {
+    const oneWay = line({
+      id: 'C',
+      patterns: [
+        pattern({ id: 'out', stationIds: ['a', 'b', 'c', 'd'], tripCount: 60 }),
+        pattern({ id: 'back', stationIds: ['d', 'x', 'b', 'a'], directionId: 1, tripCount: 40 }),
+      ],
+    });
+    expect(lineStations(oneWay)).toEqual(['a', 'b', 'c', 'x', 'd']);
+  });
+
+  it('lists every station of a one-way loop described only in direction 1', () => {
+    const loop = line({
+      id: '7bis',
+      patterns: [
+        pattern({
+          id: 'loop',
+          stationIds: ['l0', 'l1', 'l2', 'l3', 'l1', 'l0'],
+          directionId: 1,
+        }),
+      ],
+    });
+    expect([...lineStations(loop)].sort()).toEqual(['l0', 'l1', 'l2', 'l3']);
   });
 });
 
