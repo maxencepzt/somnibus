@@ -64,7 +64,13 @@ module.exports = defineConfig([
     rules: { 'no-restricted-globals': 'off' },
   },
   {
-    files: ['*.config.js', 'babel.config.js', 'scripts/**/*.js'],
+    files: [
+      '*.config.js',
+      'babel.config.js',
+      'scripts/**/*.js',
+      'modules/*/plugin/**/*.js',
+      'modules/*/app.plugin.js',
+    ],
     rules: { '@typescript-eslint/no-require-imports': 'off' },
   },
   prettier,
