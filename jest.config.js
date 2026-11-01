@@ -1,0 +1,40 @@
+/** @type {import('jest').Config} */
+const common = {
+  moduleNameMapper: { '^@/(.*)$': '<rootDir>/src/$1' },
+  modulePathIgnorePatterns: ['<rootDir>/.worktrees/'],
+};
+
+module.exports = {
+  projects: [
+    {
+      ...common,
+      displayName: 'domain',
+      testEnvironment: 'node',
+      transform: { '^.+\\.[jt]sx?$': 'babel-jest' },
+      testMatch: [
+        '<rootDir>/src/domain/**/*.test.ts',
+        '<rootDir>/src/application/**/*.test.ts',
+        '<rootDir>/scripts/**/*.test.ts',
+      ],
+    },
+    {
+      ...common,
+      displayName: 'ui',
+      preset: 'jest-expo/ios',
+      testMatch: [
+        '<rootDir>/src/ui/**/*.test.ts?(x)',
+        '<rootDir>/src/app/**/*.test.ts?(x)',
+        '<rootDir>/src/adapters/**/*.test.ts?(x)',
+        '<rootDir>/modules/**/src/**/*.test.ts?(x)',
+      ],
+    },
+  ],
+  collectCoverageFrom: [
+    'src/domain/**/*.ts',
+    '!src/domain/**/index.ts',
+    '!src/domain/**/*.test.ts',
+  ],
+  coverageThreshold: {
+    './src/domain/': { branches: 90, functions: 95, lines: 95, statements: 95 },
+  },
+};
