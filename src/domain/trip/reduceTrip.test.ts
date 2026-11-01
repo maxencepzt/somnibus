@@ -1,7 +1,7 @@
 import { buildAlarmProgramForPlan, DEFAULT_ALARM_SETTINGS } from '../alarm/program';
-import { recomputeSafetyNetAt } from '../planning/safetyNet';
+import { NATIVE_SAFETY_NET_DELAY_MS, recomputeSafetyNetAt } from '../planning/safetyNet';
 import { at, fix, HEADPHONES, metroPlan, T0 } from '../testing/builders';
-import { NATIVE_SAFETY_NET_DELAY_MS, reduceTrip } from './reduceTrip';
+import { reduceTrip } from './reduceTrip';
 import { toTripStatus } from './status';
 import type { TripEvent, TripState } from './types';
 
@@ -46,10 +46,6 @@ describe('reduceTrip START', () => {
       },
       { type: 'SHOW_STATUS', status: ridingStatus(0) },
     ]);
-  });
-
-  it('schedules the native safety net one minute after the JS one so JS rings first', () => {
-    expect(NATIVE_SAFETY_NET_DELAY_MS).toBe(60_000);
   });
 
   it('starts a new trip after waking up or cancelling', () => {

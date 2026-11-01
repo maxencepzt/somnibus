@@ -3,10 +3,15 @@ import {
   SAFETY_NET_MAX_MARGIN_MS,
   SAFETY_NET_MIN_MARGIN_MS,
   computeSafetyNetAt,
+  estimateFrom,
+  NATIVE_SAFETY_NET_ARRIVAL_MARGIN_MS,
+  NATIVE_SAFETY_NET_DELAY_MS,
+  nativeSafetyNetAt,
   recomputeSafetyNetAt,
+  secondsAtPosition,
 } from './safetyNet';
 import { planTrip } from './planTrip';
-import { metroNetwork } from '../testing/builders';
+import { metroNetwork, metroPlan } from '../testing/builders';
 
 const NOW = 1_000_000;
 const min = 60_000;
@@ -79,5 +84,41 @@ describe('recomputeSafetyNetAt', () => {
   it('clamps out-of-range indexes', () => {
     expect(recomputeSafetyNetAt(plan, -3, NOW)).toBe(plan.safetyNetAt);
     expect(recomputeSafetyNetAt(plan, 42, later)).toBe(later);
+    expect(recomputeSafetyNetAt(plan, Number.NaN, NOW)).toBe(plan.safetyNetAt);
+  });
+
+  it('starts from a fractional position between two stations', () => {
+    // À mi-chemin entre m2 et m3 : réveil dans 135 s, arrivée dans 225 s.
+    expect(estimateFrom(plan, 2.5, later)).toEqual({
+      wakeAt: later + 135_000,
+      arrivalAt: later + 225_000,
+      safetyNetAt: later + 195_000,
+    });
+  });
+});
+
+describe('secondsAtPosition', () => {
+  const plan = metroPlan();
+
+  it('interpolates travel times between stations', () => {
+    expect(secondsAtPosition(plan, 1.5)).toBe(135);
+    expect(secondsAtPosition(plan, 5)).toBe(450);
+  });
+});
+
+describe('nativeSafetyNetAt', () => {
+  it('rings shortly after the JS safety net', () => {
+    expect(nativeSafetyNetAt(NOW, NOW + 10 * min)).toBe(NOW + NATIVE_SAFETY_NET_DELAY_MS);
+    expect(NATIVE_SAFETY_NET_DELAY_MS).toBe(15_000);
+  });
+
+  it('never rings after the estimated arrival minus a margin', () => {
+    expect(nativeSafetyNetAt(NOW, NOW + 20_000)).toBe(
+      NOW + 20_000 - NATIVE_SAFETY_NET_ARRIVAL_MARGIN_MS,
+    );
+  });
+
+  it('never rings before the JS safety net', () => {
+    expect(nativeSafetyNetAt(NOW, NOW + 5_000)).toBe(NOW);
   });
 });

@@ -25,10 +25,10 @@ import type { PlanError, PlannedStop, TripPlan, TripRequest } from './types';
 export const MAX_ORIGIN_DISTANCE_METERS: Meters = 1_500;
 
 /**
- * Une mission plus rapide n'entre dans l'estimation des temps que si elle représente
- * au moins cette part des voyages de la desserte la plus fréquente du trajet.
+ * Une desserte n'est retenue (choix des arrêts comme estimation des temps) que si elle
+ * représente au moins cette part des voyages de la desserte la plus fréquente du trajet.
  */
-export const FAST_MISSION_MIN_TRIP_SHARE = 0.1;
+export const FREQUENT_PATTERN_MIN_TRIP_SHARE = 0.1;
 
 /** Vitesse commerciale de repli quand un temps de parcours manque, en m/s. */
 export const FALLBACK_SPEED_METERS_PER_SECOND: Readonly<Record<TransitMode, number>> = {
@@ -110,20 +110,22 @@ function fallbackSeconds(network: TransitNetwork, line: Line, leg: Leg, i: numbe
   return haversineMeters(a.position, b.position) / FALLBACK_SPEED_METERS_PER_SECOND[line.mode];
 }
 
-/** Durée du trajet par la mission fréquente la plus rapide. */
-function fastestFrequentSeconds(network: TransitNetwork, line: Line, legs: readonly Leg[]): number {
+/** Dessertes assez fréquentes pour compter (une mission rarissime n'impose ni arrêts ni temps). */
+function frequentLegs(legs: readonly Leg[]): readonly Leg[] {
   const maxTrips = Math.max(...legs.map((l) => l.pattern.tripCount));
-  const frequent = legs.filter(
-    (l) => l.pattern.tripCount >= FAST_MISSION_MIN_TRIP_SHARE * maxTrips,
-  );
-  return Math.min(...frequent.map((l) => cumulativeSeconds(network, line, l).pop() as number));
+  return legs.filter((l) => l.pattern.tripCount >= FREQUENT_PATTERN_MIN_TRIP_SHARE * maxTrips);
+}
+
+/** Durée du trajet par la mission fréquente la plus rapide. */
+function fastestSeconds(network: TransitNetwork, line: Line, legs: readonly Leg[]): number {
+  return Math.min(...legs.map((l) => cumulativeSeconds(network, line, l).pop() as number));
 }
 
 /**
  * Planifie un trajet : sens, arrêts de l'origine à la destination, arrêt de réveil,
  * horaires estimés, zone de déclenchement et échéance du filet.
  *
- * Les temps suivent la desserte la plus complète, ramenés proportionnellement à la mission
+ * Seules les dessertes fréquentes comptent. Les temps suivent la plus complète, ramenés proportionnellement à la mission
  * fréquente la plus rapide : si l'utilisateur monte dans un direct, le filet n'est pas en retard.
  */
 export function planTrip(
@@ -144,11 +146,12 @@ export function planTrip(
     legOf(p, origin.value.id, destination.value.id),
   );
   if (legs.length === 0) return err({ code: 'NO_ROUTE' });
-  const leg = mostComplete(legs);
+  const frequent = frequentLegs(legs);
+  const leg = mostComplete(frequent);
 
   const cumulative = cumulativeSeconds(network, line, leg);
   const total = cumulative[cumulative.length - 1] as number;
-  const fastest = fastestFrequentSeconds(network, line, legs);
+  const fastest = fastestSeconds(network, line, frequent);
   const scale = (seconds: number) =>
     Math.round(total > 0 && fastest < total ? (seconds * fastest) / total : seconds);
 

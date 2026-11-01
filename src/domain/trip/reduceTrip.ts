@@ -1,7 +1,7 @@
 import type { AlarmProgram } from '../alarm/types';
-import { recomputeSafetyNetAt } from '../planning/safetyNet';
+import { NATIVE_SAFETY_NET_DELAY_MS, recomputeSafetyNetAt } from '../planning/safetyNet';
 import type { TripPlan } from '../planning/types';
-import type { DurationMs, EpochMs } from '../shared/time';
+import type { EpochMs } from '../shared/time';
 import { evaluateFix } from '../trigger/evaluateFix';
 import type { LocationFix } from '../trigger/types';
 import { toTripStatus } from './status';
@@ -13,12 +13,6 @@ import type {
   TripState,
   Transition,
 } from './types';
-
-/**
- * Le filet natif (AlarmKit / AlarmManager) est programmé ce délai après l'échéance JS :
- * quand JS est vivant, son filet sonne en premier et annule le natif.
- */
-export const NATIVE_SAFETY_NET_DELAY_MS: DurationMs = 60_000;
 
 type Riding = Extract<TripState, { phase: 'riding' }>;
 type Alarming = Extract<TripState, { phase: 'alarming' }>;
