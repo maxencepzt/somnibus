@@ -29,7 +29,13 @@ import expo.modules.somnibusnative.safetynet.SafetyNetScheduler
  */
 object TripController {
   private const val TAG = "SomnibusTripController"
-  private const val JS_GRACE_MS = 20_000L
+
+  /**
+   * Délai laissé au domaine JS (s'il est attaché) pour déclencher lui-même l'alarme après l'entrée
+   * dans la zone. Assez long pour absorber une position en retard côté JS, assez court pour qu'un
+   * JS gelé ne fasse pas rater la station (même valeur côté iOS).
+   */
+  const val JS_GRACE_MS = 8_000L
 
   private val handler = Handler(Looper.getMainLooper())
   private var graceRunnable: Runnable? = null
@@ -38,8 +44,11 @@ object TripController {
   /** @throws SomnibusError */
   fun startTrip(context: Context, session: NativeTripSession) {
     val ctx = context.applicationContext
-    if (!PermissionChecks.hasForegroundLocation(ctx)) {
-      throw SomnibusError("ERR_LOCATION_PERMISSION", "La permission de localisation est requise pour démarrer un trajet.")
+    if (!PermissionChecks.hasFineLocation(ctx)) {
+      throw SomnibusError(
+        "ERR_LOCATION_PERMISSION",
+        "La position précise est requise pour démarrer un trajet (la position approximative ne distingue pas deux stations)."
+      )
     }
     if (session.program.steps.isEmpty()) {
       throw SomnibusError("ERR_INVALID_PROGRAM", "Le programme d'alarme ne contient aucune étape.")
@@ -72,15 +81,21 @@ object TripController {
     TripStore.clear(ctx)
   }
 
-  /** Action « Arrêter » de la notification persistante. */
-  fun stopTripFromNotification(context: Context) {
-    stopTrip(context)
-    AlarmEngine.main.stop(emitStopped = true)
-    SomnibusEvents.emitTrackingError("serviceStopped", "Trajet arrêté depuis la notification.")
+  /**
+   * Trajet persisté encore valide, ou null. Un trajet périmé (voir TripStore.expiresAt) est
+   * entièrement arrêté et effacé (suivi, géorepérage, filet).
+   */
+  fun loadActive(context: Context, nowMs: Long = System.currentTimeMillis()): TripStore.ActiveTrip? {
+    val ctx = context.applicationContext
+    val trip = TripStore.load(ctx) ?: return null
+    if (!trip.isStale(nowMs)) return trip
+    Log.i(TAG, "stale trip ${trip.sessionId}, clearing")
+    stopTrip(ctx)
+    return null
   }
 
   /**
-   * « Je suis réveillé » depuis une UI native (AlarmActivity, action de notification).
+   * « Je suis réveillé » depuis une UI native (AlarmActivity, action de la notification d'alarme).
    * Arrête l'alarme (émet `stopped`). Si JS n'est pas là pour faire suivre l'acquittement au domaine
    * (qui arrêterait alors le trajet), le natif termine lui-même le trajet : sinon, au retour de JS,
    * getActiveTrip rendrait un trajet « en cours » déjà terminé pour l'utilisateur.
@@ -105,7 +120,7 @@ object TripController {
   fun onZoneEntered(context: Context, source: String) {
     val ctx = context.applicationContext
     SomnibusEvents.runOnMain {
-      val trip = TripStore.load(ctx) ?: return@runOnMain
+      val trip = loadActive(ctx) ?: return@runOnMain
       if (trip.alarmHandled || AlarmEngine.main.isPlaying) return@runOnMain
       if (!SomnibusEvents.isJsAttached) {
         triggerNativeAlarm(ctx, source, trip.program)
@@ -115,7 +130,7 @@ object TripController {
       val runnable = Runnable {
         graceRunnable = null
         graceWakeLock.release()
-        val current = TripStore.load(ctx)
+        val current = loadActive(ctx)
         if (current != null && current.sessionId == trip.sessionId && !current.alarmHandled && !AlarmEngine.main.isPlaying) {
           triggerNativeAlarm(ctx, source, current.program)
         }

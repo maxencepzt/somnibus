@@ -139,6 +139,17 @@ object AudioRouteMonitor {
 
   fun isHeadphoneDevice(type: Int): Boolean = headphoneKind(type) != null
 
+  /** Écouteur de sortie à privilégier (filaire d'abord, comme le routage Android), ou null. */
+  fun headphoneDevice(context: Context): AudioDeviceInfo? {
+    val devices = try {
+      audioManager(context).getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+    } catch (e: RuntimeException) {
+      return null
+    }
+    val candidates = devices.filter { headphoneKind(it.type) != null }
+    return candidates.firstOrNull { headphoneKind(it.type) == "wired" } ?: candidates.firstOrNull()
+  }
+
   /**
    * Types considérés comme des écouteurs. Exclus volontairement : SCO (le média n'y passe pas),
    * enceintes BLE, diffusion BLE, sorties ligne, HDMI.

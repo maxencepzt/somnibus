@@ -15,8 +15,9 @@ import expo.modules.somnibusnative.core.Notifications
  * action « Je suis réveillé ».
  *
  * Doublons : quand l'app est au premier plan, JS affiche son propre écran d'alarme ; on publie alors
- * la notification SANS intent plein écran (heads-up seulement, avec l'action d'arrêt). Hors premier
- * plan (écran verrouillé, autre app, processus relancé sans JS), l'intent plein écran ouvre AlarmActivity.
+ * une notification discrète (canal d'importance basse, silencieuse, sans heads-up ni plein écran),
+ * qui garde seulement l'action d'arrêt. Hors premier plan (écran verrouillé, autre app, processus
+ * relancé sans JS), canal d'importance haute et intent plein écran vers AlarmActivity.
  */
 object AlarmNotifier {
   private const val TAG = "SomnibusAlarmNotifier"
@@ -39,12 +40,14 @@ object AlarmNotifier {
 
     val contentPi = if (fullScreen) fullScreenPi else (Notifications.launchAppPendingIntent(ctx, REQUEST_CONTENT) ?: fullScreenPi)
 
-    val builder = NotificationCompat.Builder(ctx, Notifications.ALARM_CHANNEL_ID)
+    val channel = if (fullScreen) Notifications.ALARM_CHANNEL_ID else Notifications.ALARM_QUIET_CHANNEL_ID
+    val builder = NotificationCompat.Builder(ctx, channel)
       .setSmallIcon(Notifications.smallIcon)
       .setContentTitle(program.title.ifEmpty { "Réveille-toi" })
       .setContentText(program.body)
       .setCategory(NotificationCompat.CATEGORY_ALARM)
-      .setPriority(NotificationCompat.PRIORITY_MAX)
+      .setPriority(if (fullScreen) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_LOW)
+      .setSilent(!fullScreen)
       .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
       .setOngoing(true)
       .setAutoCancel(false)

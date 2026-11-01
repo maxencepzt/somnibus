@@ -18,7 +18,6 @@ import expo.modules.somnibusnative.permissions.PermissionsGateway
 import expo.modules.somnibusnative.safetynet.SafetyNetScheduler
 import expo.modules.somnibusnative.trip.TripController
 import expo.modules.somnibusnative.trip.TripService
-import expo.modules.somnibusnative.trip.TripStore
 import java.util.Locale
 
 /**
@@ -31,6 +30,9 @@ import java.util.Locale
  */
 class SomnibusNativeModule : Module() {
   private val eventSink = SomnibusEvents.Sink { name, body -> sendEvent(name, body) }
+
+  /** Propriétaire propre à cette instance : un rechargement JS crée un nouveau module avant de détruire l'ancien. */
+  private val audioOwner = "module@" + System.identityHashCode(this)
 
   private val context: Context
     get() = appContext.reactContext?.applicationContext ?: throw Exceptions.ReactContextLost()
@@ -51,13 +53,13 @@ class SomnibusNativeModule : Module() {
     OnCreate {
       SomnibusEvents.attach(eventSink)
       SomnibusEvents.runOnMain {
-        appContext.reactContext?.let { AudioRouteMonitor.start(it, OWNER_MODULE) }
+        appContext.reactContext?.let { AudioRouteMonitor.start(it, audioOwner) }
       }
     }
 
     OnDestroy {
       SomnibusEvents.detach(eventSink)
-      SomnibusEvents.runOnMain { AudioRouteMonitor.stop(OWNER_MODULE) }
+      SomnibusEvents.runOnMain { AudioRouteMonitor.stop(audioOwner) }
     }
 
     OnActivityEntersForeground {
@@ -82,7 +84,8 @@ class SomnibusNativeModule : Module() {
     }
 
     AsyncFunction("getActiveTrip") {
-      val trip = TripStore.load(context) ?: return@AsyncFunction null
+      // Un trajet périmé est arrêté et effacé : null.
+      val trip = TripController.loadActive(context) ?: return@AsyncFunction null
       NativeActiveTrip().apply {
         sessionId = trip.sessionId
         payload = trip.payload
@@ -114,6 +117,9 @@ class SomnibusNativeModule : Module() {
     }
 
     AsyncFunction("preview") { vibration: NativeVibrationSpec?, sound: NativeSoundSpec?, durationMs: Double ->
+      if (AlarmEngine.main.isPlaying) {
+        throw CodedException("ERR_ALARM_PLAYING", "Aperçu impossible pendant une alarme.", null)
+      }
       val step = NativeAlarmStep().apply {
         afterMs = 0.0
         this.sound = sound
@@ -164,10 +170,12 @@ class SomnibusNativeModule : Module() {
 
     AsyncFunction("openPermissionSettings") { kind: NativePermissionKind, promise: Promise ->
       SomnibusEvents.runOnMain {
-        if (permissionsGateway.openSettings(kind)) {
-          promise.resolve(null)
-        } else {
-          promise.reject("ERR_SETTINGS_UNAVAILABLE", "Aucun écran de réglage disponible pour ${kind.value}.", null)
+        when (permissionsGateway.openSettings(kind)) {
+          PermissionsGateway.OpenResult.OPENED -> promise.resolve(null)
+          PermissionsGateway.OpenResult.NO_FOREGROUND_ACTIVITY ->
+            promise.reject("ERR_NO_FOREGROUND_ACTIVITY", "Les réglages ne s'ouvrent que depuis l'app au premier plan.", null)
+          PermissionsGateway.OpenResult.UNAVAILABLE ->
+            promise.reject("ERR_SETTINGS_UNAVAILABLE", "Aucun écran de réglage disponible pour ${kind.value}.", null)
         }
       }
     }
@@ -192,6 +200,9 @@ class SomnibusNativeModule : Module() {
     }
 
     AsyncFunction("runBenchTest") { test: NativeBenchTest ->
+      if (TripController.loadActive(context) != null || AlarmEngine.main.isPlaying) {
+        throw CodedException("ERR_TRIP_ACTIVE", "Banc d'essai impossible pendant un trajet ou une alarme.", null)
+      }
       AppState.isInForeground = true
       BenchRunner.run(context, test)
     }
@@ -207,9 +218,5 @@ class SomnibusNativeModule : Module() {
     } catch (e: SomnibusError) {
       throw CodedException(e.code, e.message, e.cause)
     }
-  }
-
-  companion object {
-    private const val OWNER_MODULE = "module"
   }
 }
