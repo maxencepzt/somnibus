@@ -1,7 +1,8 @@
 {
   "platforms": ["apple", "android"],
   "apple": {
-    "modules": ["SomnibusNativeModule"]
+    "modules": ["SomnibusNativeModule"],
+    "appDelegateSubscribers": ["SomnibusAppDelegateSubscriber"]
   },
   "android": {
     "modules": ["expo.modules.somnibusnative.SomnibusNativeModule"]

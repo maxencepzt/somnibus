@@ -17,7 +17,7 @@ import UserNotifications
 final class NotificationDriver: VibrationDriver {
   let kind = VibrationDriverKind.notification
 
-  static let identifierPrefix = "somnibus.vibration."
+  nonisolated static let identifierPrefix = "somnibus.vibration."
   static let batchSize = 24
   static let minimumInterval: TimeInterval = 2
   static let maximumInterval: TimeInterval = 5
