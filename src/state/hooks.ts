@@ -4,7 +4,6 @@ import type { TripIssue } from '@/application';
 import {
   createFavorite,
   markFavoriteUsed,
-  sortFavorites,
   type AlarmSettings,
   type Favorite,
   type FavoriteError,
@@ -13,6 +12,7 @@ import {
   type TripState,
 } from '@/domain';
 
+import { favoritesStoreFor } from './favoritesStore';
 import { useServices } from './ServicesProvider';
 
 /** État du trajet en cours, mis à jour à chaque transition de la machine à états. */
@@ -43,46 +43,31 @@ export interface FavoritesApi {
 
 export function useFavorites(): FavoritesApi {
   const { favorites: repository, clock, newId } = useServices();
-  const [favorites, setFavorites] = useState(() => sortFavorites(repository.list()));
-  const refresh = useCallback(() => setFavorites(sortFavorites(repository.list())), [repository]);
+  const store = favoritesStoreFor(repository);
+  const favorites = useSyncExternalStore(store.subscribe, store.getSnapshot);
 
   const add = useCallback(
     (input: Omit<NewFavorite, 'id'>) => {
       const result = createFavorite({ ...input, id: newId() }, repository.list(), clock.now());
-      if (result.ok) {
-        repository.save(result.value);
-        refresh();
-      }
+      if (result.ok) store.update((r) => r.save(result.value));
       return result;
     },
-    [repository, clock, newId, refresh],
+    [repository, store, clock, newId],
   );
 
-  const remove = useCallback(
-    (id: string) => {
-      repository.remove(id);
-      refresh();
-    },
-    [repository, refresh],
-  );
+  const remove = useCallback((id: string) => store.update((r) => r.remove(id)), [store]);
 
   const markUsed = useCallback(
     (id: string) => {
       const favorite = repository.list().find((f) => f.id === id);
-      if (favorite) {
-        repository.save(markFavoriteUsed(favorite, clock.now()));
-        refresh();
-      }
+      if (favorite) store.update((r) => r.save(markFavoriteUsed(favorite, clock.now())));
     },
-    [repository, clock, refresh],
+    [repository, store, clock],
   );
 
   const reorder = useCallback(
-    (ids: readonly string[]) => {
-      repository.reorder(ids);
-      refresh();
-    },
-    [repository, refresh],
+    (ids: readonly string[]) => store.update((r) => r.reorder(ids)),
+    [store],
   );
 
   return { favorites, add, remove, markUsed, reorder };
