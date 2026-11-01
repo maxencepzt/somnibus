@@ -43,6 +43,21 @@ final class TimerBag {
   }
 }
 
+/// Erreur métier remontée à JS comme rejet de promesse avec un code stable.
+struct SomnibusError: Error, CustomStringConvertible {
+  let code: String
+  let message: String
+
+  var description: String { "\(code): \(message)" }
+
+  static func alarmKitDenied() -> SomnibusError {
+    SomnibusError(
+      code: "ERR_ALARMKIT_DENIED",
+      message: "Autorisation « Alarmes » refusée : Réglages > Somnibus > Alarmes et minuteurs."
+    )
+  }
+}
+
 /// Lecture d'une valeur de l'Info.plist de l'app hôte.
 enum InfoPlist {
   static func backgroundModes() -> [String] {
