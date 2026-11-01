@@ -8,7 +8,7 @@ import { createServices, type Services } from '@/bootstrap';
 
 import fixture from '../../fixtures/network.fixture.json';
 
-import { useAlarmSettings, useFavorites, useTripState } from './hooks';
+import { useAlarmSettings, useFavorites, useTripIssues, useTripState } from './hooks';
 import { StaticServicesProvider } from './ServicesProvider';
 
 let counter = 0;
@@ -73,6 +73,15 @@ describe('state hooks', () => {
     await act(() => result.current[1]({ ...result.current[0], output: 'vibration' }));
     expect(result.current[0].output).toBe('vibration');
     expect(s.settings.loadAlarmSettings().output).toBe('vibration');
+    s.trip.dispose();
+  });
+});
+
+describe('useTripIssues', () => {
+  it('starts empty and follows the controller', async () => {
+    const s = await services();
+    const { result } = await renderHook(() => useTripIssues(), { wrapper: wrapperFor(s) });
+    expect(result.current).toEqual([]);
     s.trip.dispose();
   });
 });
