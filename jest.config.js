@@ -25,6 +25,8 @@ module.exports = {
         '<rootDir>/src/ui/**/*.test.ts?(x)',
         '<rootDir>/src/app/**/*.test.ts?(x)',
         '<rootDir>/src/adapters/**/*.test.ts?(x)',
+        '<rootDir>/src/bootstrap/**/*.test.ts?(x)',
+        '<rootDir>/src/state/**/*.test.ts?(x)',
         '<rootDir>/modules/**/src/**/*.test.ts?(x)',
       ],
     },
