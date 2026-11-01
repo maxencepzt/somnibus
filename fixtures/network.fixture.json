@@ -1,0 +1,716 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-01T00:00:00.000Z",
+  "source": {
+    "name": "Fixture Somnibus : métro 1 et RER B. Gares, identifiants (zones de correspondance) et coordonnées réels, issus du jeu IDFM « Gares et stations du réseau ferré d’Île-de-France (par ligne) » ; dessertes et temps de parcours estimés à la main",
+    "license": "Licence Ouverte 2.0 (gares) ; Licence Mobilités (lignes)",
+    "licenseUrl": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
+    "url": "https://www.data.gouv.fr/datasets/gares-et-stations-du-reseau-ferre-dile-de-france-par-ligne/",
+    "attribution": "Données : Île-de-France Mobilités, « Gares et stations du réseau ferré d’Île-de-France », Licence Ouverte 2.0.",
+    "feedVersion": "fixture-1"
+  },
+  "stations": {
+    "IDFM:415852": {
+      "id": "IDFM:415852",
+      "name": "Hôtel de Ville",
+      "position": { "lat": 48.85748, "lon": 2.35158 }
+    },
+    "IDFM:425779": {
+      "id": "IDFM:425779",
+      "name": "Les Sablons",
+      "position": { "lat": 48.88102, "lon": 2.27224 }
+    },
+    "IDFM:427230": {
+      "id": "IDFM:427230",
+      "name": "Robinson",
+      "position": { "lat": 48.78024, "lon": 2.28143 }
+    },
+    "IDFM:463564": {
+      "id": "IDFM:463564",
+      "name": "Bastille",
+      "position": { "lat": 48.85201, "lon": 2.36867 }
+    },
+    "IDFM:474151": {
+      "id": "IDFM:474151",
+      "name": "Châtelet - Les Halles",
+      "position": { "lat": 48.86182, "lon": 2.34701 }
+    },
+    "IDFM:62825": {
+      "id": "IDFM:62825",
+      "name": "La Hacquinière",
+      "position": { "lat": 48.69526, "lon": 2.15164 }
+    },
+    "IDFM:62851": {
+      "id": "IDFM:62851",
+      "name": "Bures-sur-Yvette",
+      "position": { "lat": 48.69625, "lon": 2.16438 }
+    },
+    "IDFM:62890": {
+      "id": "IDFM:62890",
+      "name": "Gif-sur-Yvette",
+      "position": { "lat": 48.6982, "lon": 2.13657 }
+    },
+    "IDFM:62892": {
+      "id": "IDFM:62892",
+      "name": "Orsay-Ville",
+      "position": { "lat": 48.69751, "lon": 2.18105 }
+    },
+    "IDFM:62951": {
+      "id": "IDFM:62951",
+      "name": "Courcelle-sur-Yvette",
+      "position": { "lat": 48.70122, "lon": 2.09798 }
+    },
+    "IDFM:62978": {
+      "id": "IDFM:62978",
+      "name": "Saint-Rémy-lès-Chevreuse",
+      "position": { "lat": 48.70275, "lon": 2.07124 }
+    },
+    "IDFM:63025": {
+      "id": "IDFM:63025",
+      "name": "Le Guichet",
+      "position": { "lat": 48.7054, "lon": 2.19273 }
+    },
+    "IDFM:63029": {
+      "id": "IDFM:63029",
+      "name": "Lozère",
+      "position": { "lat": 48.70597, "lon": 2.21226 }
+    },
+    "IDFM:63067": {
+      "id": "IDFM:63067",
+      "name": "Palaiseau - Villebon",
+      "position": { "lat": 48.70814, "lon": 2.23731 }
+    },
+    "IDFM:63175": {
+      "id": "IDFM:63175",
+      "name": "Palaiseau",
+      "position": { "lat": 48.71695, "lon": 2.24567 }
+    },
+    "IDFM:63244": {
+      "id": "IDFM:63244",
+      "name": "Massy - Palaiseau",
+      "position": { "lat": 48.7251, "lon": 2.25995 }
+    },
+    "IDFM:63320": {
+      "id": "IDFM:63320",
+      "name": "Massy - Verrières",
+      "position": { "lat": 48.73489, "lon": 2.274 }
+    },
+    "IDFM:68916": {
+      "id": "IDFM:68916",
+      "name": "Villeparisis - Mitry-le-Neuf",
+      "position": { "lat": 48.95315, "lon": 2.60314 }
+    },
+    "IDFM:69065": {
+      "id": "IDFM:69065",
+      "name": "Mitry - Claye",
+      "position": { "lat": 48.97586, "lon": 2.64241 }
+    },
+    "IDFM:69622": {
+      "id": "IDFM:69622",
+      "name": "Les Baconnets",
+      "position": { "lat": 48.73968, "lon": 2.28767 }
+    },
+    "IDFM:69647": {
+      "id": "IDFM:69647",
+      "name": "Fontaine Michalon",
+      "position": { "lat": 48.74302, "lon": 2.29592 }
+    },
+    "IDFM:69759": {
+      "id": "IDFM:69759",
+      "name": "Antony",
+      "position": { "lat": 48.75495, "lon": 2.30099 }
+    },
+    "IDFM:69813": {
+      "id": "IDFM:69813",
+      "name": "La Croix de Berny",
+      "position": { "lat": 48.76169, "lon": 2.30423 }
+    },
+    "IDFM:69906": {
+      "id": "IDFM:69906",
+      "name": "Parc de Sceaux",
+      "position": { "lat": 48.76956, "lon": 2.30991 }
+    },
+    "IDFM:70033": {
+      "id": "IDFM:70033",
+      "name": "Bourg-la-Reine",
+      "position": { "lat": 48.78031, "lon": 2.31231 }
+    },
+    "IDFM:70133": {
+      "id": "IDFM:70133",
+      "name": "Fontenay-aux-Roses",
+      "position": { "lat": 48.78757, "lon": 2.29299 }
+    },
+    "IDFM:70210": {
+      "id": "IDFM:70210",
+      "name": "Bagneux",
+      "position": { "lat": 48.79334, "lon": 2.3222 }
+    },
+    "IDFM:70263": {
+      "id": "IDFM:70263",
+      "name": "Arcueil - Cachan",
+      "position": { "lat": 48.79889, "lon": 2.32814 }
+    },
+    "IDFM:70427": {
+      "id": "IDFM:70427",
+      "name": "Laplace",
+      "position": { "lat": 48.8083, "lon": 2.33435 }
+    },
+    "IDFM:70543": {
+      "id": "IDFM:70543",
+      "name": "Gentilly",
+      "position": { "lat": 48.81523, "lon": 2.34089 }
+    },
+    "IDFM:70623": {
+      "id": "IDFM:70623",
+      "name": "Cité Universitaire",
+      "position": { "lat": 48.82109, "lon": 2.33898 }
+    },
+    "IDFM:71056": {
+      "id": "IDFM:71056",
+      "name": "Denfert-Rochereau",
+      "position": { "lat": 48.83307, "lon": 2.3332 }
+    },
+    "IDFM:71106": {
+      "id": "IDFM:71106",
+      "name": "Port-Royal",
+      "position": { "lat": 48.84003, "lon": 2.3371 }
+    },
+    "IDFM:71161": {
+      "id": "IDFM:71161",
+      "name": "Luxembourg",
+      "position": { "lat": 48.84543, "lon": 2.33976 }
+    },
+    "IDFM:71222": {
+      "id": "IDFM:71222",
+      "name": "Saint-Paul",
+      "position": { "lat": 48.85524, "lon": 2.36096 }
+    },
+    "IDFM:71264": {
+      "id": "IDFM:71264",
+      "name": "Châtelet",
+      "position": { "lat": 48.85929, "lon": 2.3458 }
+    },
+    "IDFM:71284": {
+      "id": "IDFM:71284",
+      "name": "Tuileries",
+      "position": { "lat": 48.86434, "lon": 2.33013 }
+    },
+    "IDFM:71297": {
+      "id": "IDFM:71297",
+      "name": "Palais Royal - Musée du Louvre",
+      "position": { "lat": 48.86235, "lon": 2.3365 }
+    },
+    "IDFM:71298": {
+      "id": "IDFM:71298",
+      "name": "Concorde",
+      "position": { "lat": 48.86629, "lon": 2.32294 }
+    },
+    "IDFM:71305": {
+      "id": "IDFM:71305",
+      "name": "Champs-Élysées - Clemenceau",
+      "position": { "lat": 48.86791, "lon": 2.31355 }
+    },
+    "IDFM:71318": {
+      "id": "IDFM:71318",
+      "name": "Franklin D. Roosevelt",
+      "position": { "lat": 48.86944, "lon": 2.30861 }
+    },
+    "IDFM:71328": {
+      "id": "IDFM:71328",
+      "name": "George V",
+      "position": { "lat": 48.87202, "lon": 2.30056 }
+    },
+    "IDFM:71347": {
+      "id": "IDFM:71347",
+      "name": "Charles de Gaulle - Étoile",
+      "position": { "lat": 48.87515, "lon": 2.2959 }
+    },
+    "IDFM:71348": {
+      "id": "IDFM:71348",
+      "name": "Argentine",
+      "position": { "lat": 48.87534, "lon": 2.29013 }
+    },
+    "IDFM:71379": {
+      "id": "IDFM:71379",
+      "name": "Porte Maillot",
+      "position": { "lat": 48.87755, "lon": 2.28316 }
+    },
+    "IDFM:71410": {
+      "id": "IDFM:71410",
+      "name": "Gare du Nord",
+      "position": { "lat": 48.88176, "lon": 2.35757 }
+    },
+    "IDFM:71442": {
+      "id": "IDFM:71442",
+      "name": "Pont de Neuilly",
+      "position": { "lat": 48.88471, "lon": 2.26052 }
+    },
+    "IDFM:71485": {
+      "id": "IDFM:71485",
+      "name": "Esplanade de la Défense",
+      "position": { "lat": 48.88814, "lon": 2.24979 }
+    },
+    "IDFM:71517": {
+      "id": "IDFM:71517",
+      "name": "La Défense",
+      "position": { "lat": 48.89219, "lon": 2.23702 }
+    },
+    "IDFM:71634": {
+      "id": "IDFM:71634",
+      "name": "Château de Vincennes",
+      "position": { "lat": 48.84446, "lon": 2.44044 }
+    },
+    "IDFM:71647": {
+      "id": "IDFM:71647",
+      "name": "Saint-Mandé",
+      "position": { "lat": 48.84642, "lon": 2.41876 }
+    },
+    "IDFM:71650": {
+      "id": "IDFM:71650",
+      "name": "Bérault",
+      "position": { "lat": 48.84547, "lon": 2.42921 }
+    },
+    "IDFM:71654": {
+      "id": "IDFM:71654",
+      "name": "Reuilly - Diderot",
+      "position": { "lat": 48.84718, "lon": 2.38524 }
+    },
+    "IDFM:71663": {
+      "id": "IDFM:71663",
+      "name": "Porte de Vincennes",
+      "position": { "lat": 48.84734, "lon": 2.40809 }
+    },
+    "IDFM:71673": {
+      "id": "IDFM:71673",
+      "name": "Nation",
+      "position": { "lat": 48.84758, "lon": 2.39555 }
+    },
+    "IDFM:72211": {
+      "id": "IDFM:72211",
+      "name": "La Plaine - Stade de France",
+      "position": { "lat": 48.91801, "lon": 2.36247 }
+    },
+    "IDFM:72598": {
+      "id": "IDFM:72598",
+      "name": "La Courneuve - Aubervilliers",
+      "position": { "lat": 48.92435, "lon": 2.38639 }
+    },
+    "IDFM:72641": {
+      "id": "IDFM:72641",
+      "name": "Le Bourget",
+      "position": { "lat": 48.93074, "lon": 2.42579 }
+    },
+    "IDFM:72646": {
+      "id": "IDFM:72646",
+      "name": "Aulnay-sous-Bois",
+      "position": { "lat": 48.9322, "lon": 2.49551 }
+    },
+    "IDFM:72648": {
+      "id": "IDFM:72648",
+      "name": "Le Blanc-Mesnil",
+      "position": { "lat": 48.93231, "lon": 2.47567 }
+    },
+    "IDFM:72652": {
+      "id": "IDFM:72652",
+      "name": "Drancy",
+      "position": { "lat": 48.93271, "lon": 2.45477 }
+    },
+    "IDFM:73439": {
+      "id": "IDFM:73439",
+      "name": "Sevran - Livry",
+      "position": { "lat": 48.93628, "lon": 2.53471 }
+    },
+    "IDFM:73482": {
+      "id": "IDFM:73482",
+      "name": "Vert-Galant",
+      "position": { "lat": 48.94418, "lon": 2.56645 }
+    },
+    "IDFM:73491": {
+      "id": "IDFM:73491",
+      "name": "Sevran - Beaudottes",
+      "position": { "lat": 48.94689, "lon": 2.52478 }
+    },
+    "IDFM:73547": {
+      "id": "IDFM:73547",
+      "name": "Villepinte",
+      "position": { "lat": 48.96271, "lon": 2.51264 }
+    },
+    "IDFM:73568": {
+      "id": "IDFM:73568",
+      "name": "Parc des Expositions",
+      "position": { "lat": 48.97342, "lon": 2.51436 }
+    },
+    "IDFM:73596": {
+      "id": "IDFM:73596",
+      "name": "Aéroport Charles de Gaulle 1",
+      "position": { "lat": 49.00976, "lon": 2.56123 }
+    },
+    "IDFM:73620": {
+      "id": "IDFM:73620",
+      "name": "Saint-Michel - Notre-Dame",
+      "position": { "lat": 48.85212, "lon": 2.34402 }
+    },
+    "IDFM:73626": {
+      "id": "IDFM:73626",
+      "name": "Gare de Lyon",
+      "position": { "lat": 48.84587, "lon": 2.37377 }
+    },
+    "IDFM:73630": {
+      "id": "IDFM:73630",
+      "name": "Louvre - Rivoli",
+      "position": { "lat": 48.86081, "lon": 2.34111 }
+    },
+    "IDFM:73699": {
+      "id": "IDFM:73699",
+      "name": "Aéroport Charles de Gaulle 2 TGV",
+      "position": { "lat": 49.00469, "lon": 2.57059 }
+    },
+    "IDFM:74265": {
+      "id": "IDFM:74265",
+      "name": "Sceaux",
+      "position": { "lat": 48.78136, "lon": 2.29765 }
+    }
+  },
+  "lines": [
+    {
+      "id": "IDFM:C01371",
+      "shortName": "1",
+      "longName": "La Défense (Grande Arche) - Château de Vincennes",
+      "mode": "metro",
+      "color": "#FFCD00",
+      "textColor": "#000000",
+      "patterns": [
+        {
+          "id": "IDFM:C01371:0:0",
+          "directionId": 0,
+          "headsign": "Château de Vincennes",
+          "stationIds": [
+            "IDFM:71517",
+            "IDFM:71485",
+            "IDFM:71442",
+            "IDFM:425779",
+            "IDFM:71379",
+            "IDFM:71348",
+            "IDFM:71347",
+            "IDFM:71328",
+            "IDFM:71318",
+            "IDFM:71305",
+            "IDFM:71298",
+            "IDFM:71284",
+            "IDFM:71297",
+            "IDFM:73630",
+            "IDFM:71264",
+            "IDFM:415852",
+            "IDFM:71222",
+            "IDFM:463564",
+            "IDFM:73626",
+            "IDFM:71654",
+            "IDFM:71673",
+            "IDFM:71663",
+            "IDFM:71647",
+            "IDFM:71650",
+            "IDFM:71634"
+          ],
+          "segmentSeconds": [
+            120, 90, 90, 90, 60, 60, 90, 90, 60, 90, 90, 60, 60, 90, 60, 90, 90, 120, 90, 90, 120,
+            90, 90, 120
+          ],
+          "tripCount": 280
+        },
+        {
+          "id": "IDFM:C01371:1:0",
+          "directionId": 1,
+          "headsign": "La Défense (Grande Arche)",
+          "stationIds": [
+            "IDFM:71634",
+            "IDFM:71650",
+            "IDFM:71647",
+            "IDFM:71663",
+            "IDFM:71673",
+            "IDFM:71654",
+            "IDFM:73626",
+            "IDFM:463564",
+            "IDFM:71222",
+            "IDFM:415852",
+            "IDFM:71264",
+            "IDFM:73630",
+            "IDFM:71297",
+            "IDFM:71284",
+            "IDFM:71298",
+            "IDFM:71305",
+            "IDFM:71318",
+            "IDFM:71328",
+            "IDFM:71347",
+            "IDFM:71348",
+            "IDFM:71379",
+            "IDFM:425779",
+            "IDFM:71442",
+            "IDFM:71485",
+            "IDFM:71517"
+          ],
+          "segmentSeconds": [
+            120, 90, 120, 120, 90, 90, 120, 120, 90, 60, 90, 60, 90, 90, 90, 60, 90, 120, 60, 60,
+            90, 90, 120, 120
+          ],
+          "tripCount": 280
+        }
+      ]
+    },
+    {
+      "id": "IDFM:C01743",
+      "shortName": "B",
+      "longName": "Aéroport CDG 2 TGV / Mitry - Claye - Robinson / Saint-Rémy-lès-Chevreuse",
+      "mode": "rer",
+      "color": "#5291CE",
+      "textColor": "#FFFFFF",
+      "patterns": [
+        {
+          "id": "IDFM:C01743:0:0",
+          "directionId": 0,
+          "headsign": "Saint-Rémy-lès-Chevreuse",
+          "stationIds": [
+            "IDFM:73699",
+            "IDFM:73596",
+            "IDFM:73568",
+            "IDFM:73547",
+            "IDFM:73491",
+            "IDFM:72646",
+            "IDFM:72648",
+            "IDFM:72652",
+            "IDFM:72641",
+            "IDFM:72598",
+            "IDFM:72211",
+            "IDFM:71410",
+            "IDFM:474151",
+            "IDFM:73620",
+            "IDFM:71161",
+            "IDFM:71106",
+            "IDFM:71056",
+            "IDFM:70623",
+            "IDFM:70543",
+            "IDFM:70427",
+            "IDFM:70263",
+            "IDFM:70210",
+            "IDFM:70033",
+            "IDFM:69906",
+            "IDFM:69813",
+            "IDFM:69759",
+            "IDFM:69647",
+            "IDFM:69622",
+            "IDFM:63320",
+            "IDFM:63244",
+            "IDFM:63175",
+            "IDFM:63067",
+            "IDFM:63029",
+            "IDFM:63025",
+            "IDFM:62892",
+            "IDFM:62851",
+            "IDFM:62825",
+            "IDFM:62890",
+            "IDFM:62951",
+            "IDFM:62978"
+          ],
+          "segmentSeconds": [
+            120, 480, 150, 210, 270, 180, 180, 210, 300, 210, 390, 240, 150, 120, 90, 120, 150, 90,
+            120, 150, 120, 180, 150, 120, 120, 150, 120, 150, 180, 150, 150, 210, 180, 150, 150,
+            120, 150, 270, 210
+          ],
+          "tripCount": 38
+        },
+        {
+          "id": "IDFM:C01743:0:1",
+          "directionId": 0,
+          "headsign": "Massy - Palaiseau",
+          "stationIds": [
+            "IDFM:73699",
+            "IDFM:73596",
+            "IDFM:71410",
+            "IDFM:474151",
+            "IDFM:73620",
+            "IDFM:71161",
+            "IDFM:71106",
+            "IDFM:71056",
+            "IDFM:70623",
+            "IDFM:70543",
+            "IDFM:70427",
+            "IDFM:70263",
+            "IDFM:70210",
+            "IDFM:70033",
+            "IDFM:69906",
+            "IDFM:69813",
+            "IDFM:69759",
+            "IDFM:69647",
+            "IDFM:69622",
+            "IDFM:63320",
+            "IDFM:63244"
+          ],
+          "segmentSeconds": [
+            120, 1320, 240, 150, 120, 90, 120, 150, 90, 120, 150, 120, 180, 150, 120, 120, 150, 120,
+            150, 180
+          ],
+          "tripCount": 32
+        },
+        {
+          "id": "IDFM:C01743:0:2",
+          "directionId": 0,
+          "headsign": "Robinson",
+          "stationIds": [
+            "IDFM:69065",
+            "IDFM:68916",
+            "IDFM:73482",
+            "IDFM:73439",
+            "IDFM:72646",
+            "IDFM:72648",
+            "IDFM:72652",
+            "IDFM:72641",
+            "IDFM:72598",
+            "IDFM:72211",
+            "IDFM:71410",
+            "IDFM:474151",
+            "IDFM:73620",
+            "IDFM:71161",
+            "IDFM:71106",
+            "IDFM:71056",
+            "IDFM:70623",
+            "IDFM:70543",
+            "IDFM:70427",
+            "IDFM:70263",
+            "IDFM:70210",
+            "IDFM:70033",
+            "IDFM:74265",
+            "IDFM:70133",
+            "IDFM:427230"
+          ],
+          "segmentSeconds": [
+            360, 270, 240, 300, 180, 180, 210, 300, 210, 390, 240, 150, 120, 90, 120, 150, 90, 120,
+            150, 120, 180, 150, 120, 150
+          ],
+          "tripCount": 54
+        },
+        {
+          "id": "IDFM:C01743:1:0",
+          "directionId": 1,
+          "headsign": "Aéroport Charles de Gaulle 2 TGV",
+          "stationIds": [
+            "IDFM:62978",
+            "IDFM:62951",
+            "IDFM:62890",
+            "IDFM:62825",
+            "IDFM:62851",
+            "IDFM:62892",
+            "IDFM:63025",
+            "IDFM:63029",
+            "IDFM:63067",
+            "IDFM:63175",
+            "IDFM:63244",
+            "IDFM:63320",
+            "IDFM:69622",
+            "IDFM:69647",
+            "IDFM:69759",
+            "IDFM:69813",
+            "IDFM:69906",
+            "IDFM:70033",
+            "IDFM:70210",
+            "IDFM:70263",
+            "IDFM:70427",
+            "IDFM:70543",
+            "IDFM:70623",
+            "IDFM:71056",
+            "IDFM:71106",
+            "IDFM:71161",
+            "IDFM:73620",
+            "IDFM:474151",
+            "IDFM:71410",
+            "IDFM:72211",
+            "IDFM:72598",
+            "IDFM:72641",
+            "IDFM:72652",
+            "IDFM:72648",
+            "IDFM:72646",
+            "IDFM:73491",
+            "IDFM:73547",
+            "IDFM:73568",
+            "IDFM:73596",
+            "IDFM:73699"
+          ],
+          "segmentSeconds": [
+            210, 270, 150, 120, 150, 150, 180, 210, 150, 150, 180, 150, 120, 150, 120, 120, 150,
+            180, 120, 150, 120, 90, 150, 120, 90, 120, 150, 240, 390, 210, 300, 210, 180, 180, 270,
+            210, 150, 480, 120
+          ],
+          "tripCount": 38
+        },
+        {
+          "id": "IDFM:C01743:1:1",
+          "directionId": 1,
+          "headsign": "Aéroport Charles de Gaulle 2 TGV",
+          "stationIds": [
+            "IDFM:63244",
+            "IDFM:63320",
+            "IDFM:69622",
+            "IDFM:69647",
+            "IDFM:69759",
+            "IDFM:69813",
+            "IDFM:69906",
+            "IDFM:70033",
+            "IDFM:70210",
+            "IDFM:70263",
+            "IDFM:70427",
+            "IDFM:70543",
+            "IDFM:70623",
+            "IDFM:71056",
+            "IDFM:71106",
+            "IDFM:71161",
+            "IDFM:73620",
+            "IDFM:474151",
+            "IDFM:71410",
+            "IDFM:73596",
+            "IDFM:73699"
+          ],
+          "segmentSeconds": [
+            180, 150, 120, 150, 120, 120, 150, 180, 120, 150, 120, 90, 150, 120, 90, 120, 150, 240,
+            1320, 120
+          ],
+          "tripCount": 32
+        },
+        {
+          "id": "IDFM:C01743:1:2",
+          "directionId": 1,
+          "headsign": "Mitry - Claye",
+          "stationIds": [
+            "IDFM:427230",
+            "IDFM:70133",
+            "IDFM:74265",
+            "IDFM:70033",
+            "IDFM:70210",
+            "IDFM:70263",
+            "IDFM:70427",
+            "IDFM:70543",
+            "IDFM:70623",
+            "IDFM:71056",
+            "IDFM:71106",
+            "IDFM:71161",
+            "IDFM:73620",
+            "IDFM:474151",
+            "IDFM:71410",
+            "IDFM:72211",
+            "IDFM:72598",
+            "IDFM:72641",
+            "IDFM:72652",
+            "IDFM:72648",
+            "IDFM:72646",
+            "IDFM:73439",
+            "IDFM:73482",
+            "IDFM:68916",
+            "IDFM:69065"
+          ],
+          "segmentSeconds": [
+            150, 120, 150, 180, 120, 150, 120, 90, 150, 120, 90, 120, 150, 240, 390, 210, 300, 210,
+            180, 180, 300, 240, 270, 360
+          ],
+          "tripCount": 54
+        }
+      ]
+    }
+  ]
+}
