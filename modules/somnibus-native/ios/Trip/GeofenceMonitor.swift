@@ -17,7 +17,8 @@ import Foundation
 ///   identifiants, enregistrement. Pas de propriétés de diagnostic.
 @MainActor
 final class GeofenceMonitor {
-  static let monitorName = "somnibus.wakeStation"
+  // CLMonitor lève une exception si le nom contient autre chose que des lettres et des chiffres.
+  static let monitorName = "somnibusWakeStation"
   static let conditionId = "wakeStation"
 
   private var monitor: CLMonitor?
