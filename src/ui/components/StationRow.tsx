@@ -7,11 +7,11 @@ export interface StationRowProps {
   readonly name: string;
   readonly onPress: () => void;
   /** Station la plus proche de la position : marquée « ici » en toutes lettres. */
-  readonly isHere?: boolean;
+  readonly isHere?: boolean | undefined;
   /** Mention complémentaire (« départ actuel »). */
-  readonly note?: string;
-  readonly selected?: boolean;
-  readonly accessibilityHint?: string;
+  readonly note?: string | undefined;
+  readonly selected?: boolean | undefined;
+  readonly accessibilityHint?: string | undefined;
 }
 
 /** Ligne de liste de station, 56 pt minimum, entièrement tactile. */

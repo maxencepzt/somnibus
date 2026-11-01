@@ -8,14 +8,14 @@ export interface PrimaryButtonProps {
   readonly label: string;
   readonly onPress: () => void;
   /** `primary` : action principale de l'écran (une seule). `secondary` : alternative visible. */
-  readonly variant?: 'primary' | 'secondary';
-  readonly disabled?: boolean;
-  readonly accessibilityLabel?: string;
-  readonly accessibilityHint?: string;
+  readonly variant?: 'primary' | 'secondary' | undefined;
+  readonly disabled?: boolean | undefined;
+  readonly accessibilityLabel?: string | undefined;
+  readonly accessibilityHint?: string | undefined;
   /** Retour haptique léger à l'appui. Activé par défaut. */
-  readonly haptic?: boolean;
-  readonly style?: StyleProp<ViewStyle>;
-  readonly testID?: string;
+  readonly haptic?: boolean | undefined;
+  readonly style?: StyleProp<ViewStyle> | undefined;
+  readonly testID?: string | undefined;
 }
 
 /** Bouton pleine largeur de 64 pt minimum, pour le bas de l'écran (zone du pouce). */

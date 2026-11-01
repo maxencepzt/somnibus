@@ -10,7 +10,7 @@ export interface TimelineStop {
   readonly id: string;
   readonly name: string;
   readonly state: TimelineStopState;
-  readonly role?: TimelineStopRole;
+  readonly role?: TimelineStopRole | undefined;
 }
 
 export interface StopTimelineProps {

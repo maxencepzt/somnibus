@@ -7,7 +7,7 @@ import { Text } from './Text';
 
 /** Ce qu'il faut savoir d'une ligne pour l'afficher. `textColor` (des données) est indicatif. */
 export type LineBadgeLine = Pick<PlannedLine, 'shortName' | 'mode' | 'color'> & {
-  readonly textColor?: string;
+  readonly textColor?: string | undefined;
 };
 
 const SIZES = { sm: 32, md: 40, lg: 56 } as const;
@@ -37,12 +37,12 @@ export function lineAccessibilityLabel(line: Pick<PlannedLine, 'shortName' | 'mo
 
 export interface LineBadgeProps {
   readonly line: LineBadgeLine;
-  readonly size?: keyof typeof SIZES;
+  readonly size?: keyof typeof SIZES | undefined;
   /**
    * Le parent porte déjà le libellé (carte, bouton) : le badge est masqué aux lecteurs d'écran
    * pour ne pas être lu deux fois.
    */
-  readonly decorative?: boolean;
+  readonly decorative?: boolean | undefined;
 }
 
 /**

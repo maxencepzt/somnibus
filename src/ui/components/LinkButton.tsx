@@ -6,13 +6,13 @@ import { Text } from './Text';
 export interface LinkButtonProps {
   readonly label: string;
   readonly onPress: () => void;
-  readonly accessibilityLabel?: string;
-  readonly accessibilityHint?: string;
-  readonly align?: 'start' | 'center';
+  readonly accessibilityLabel?: string | undefined;
+  readonly accessibilityHint?: string | undefined;
+  readonly align?: 'start' | 'center' | undefined;
   /** Ton du texte : accent (par défaut) ou danger. */
-  readonly tone?: 'accent' | 'danger';
-  readonly style?: StyleProp<ViewStyle>;
-  readonly testID?: string;
+  readonly tone?: 'accent' | 'danger' | undefined;
+  readonly style?: StyleProp<ViewStyle> | undefined;
+  readonly testID?: string | undefined;
 }
 
 /** Action secondaire discrète (« Plus tard », « Corriger › »), zone tactile ≥ 48 pt. */

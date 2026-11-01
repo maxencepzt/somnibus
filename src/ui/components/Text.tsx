@@ -9,11 +9,11 @@ import { useTheme, type ColorTokens, type TypeVariant } from '../theme';
 
 export interface TextProps extends Omit<RNTextProps, 'style'> {
   /** Style typographique. Par défaut `body`. */
-  readonly variant?: TypeVariant;
+  readonly variant?: TypeVariant | undefined;
   /** Couleur sémantique du thème. Par défaut `text`. */
-  readonly color?: keyof ColorTokens;
-  readonly align?: TextStyle['textAlign'];
-  readonly style?: StyleProp<TextStyle>;
+  readonly color?: keyof ColorTokens | undefined;
+  readonly align?: TextStyle['textAlign'] | undefined;
+  readonly style?: StyleProp<TextStyle> | undefined;
 }
 
 /**

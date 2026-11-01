@@ -17,12 +17,12 @@ export interface HoldToConfirmButtonProps {
   readonly label: string;
   readonly onConfirm: () => void;
   /** Libellé affiché pendant l'appui. */
-  readonly holdingLabel?: string;
+  readonly holdingLabel?: string | undefined;
   /** Consigne visible sous le libellé. */
-  readonly instruction?: string;
-  readonly durationMs?: number;
-  readonly accessibilityHint?: string;
-  readonly testID?: string;
+  readonly instruction?: string | undefined;
+  readonly durationMs?: number | undefined;
+  readonly accessibilityHint?: string | undefined;
+  readonly testID?: string | undefined;
 }
 
 /**

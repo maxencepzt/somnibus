@@ -19,7 +19,7 @@ export interface FavoriteCardProps {
   /** Lance le trajet. */
   readonly onPress: (id: string) => void;
   /** Modifier, supprimer, réordonner. */
-  readonly onLongPress?: (id: string) => void;
+  readonly onLongPress?: ((id: string) => void) | undefined;
 }
 
 export function favoriteAccessibilityLabel(f: FavoriteCardModel): string {

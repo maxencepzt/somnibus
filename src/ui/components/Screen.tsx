@@ -7,21 +7,21 @@ import { IconButton } from './IconButton';
 import { Text } from './Text';
 
 export interface ScreenProps {
-  readonly children?: ReactNode;
+  readonly children?: ReactNode | undefined;
   /** Titre de l'écran, annoncé comme en-tête. */
-  readonly title?: string;
+  readonly title?: string | undefined;
   /** Élément posé devant le titre (badge de ligne). */
-  readonly titleAccessory?: ReactNode;
+  readonly titleAccessory?: ReactNode | undefined;
   /** Affiche le bouton « Retour » (‹) en haut à gauche. */
-  readonly onBack?: () => void;
+  readonly onBack?: (() => void) | undefined;
   /** Bouton en haut à droite (réglages). */
-  readonly headerRight?: ReactNode;
+  readonly headerRight?: ReactNode | undefined;
   /** Action principale, épinglée en bas dans la zone du pouce. */
-  readonly footer?: ReactNode;
+  readonly footer?: ReactNode | undefined;
   /** Contenu défilant (par défaut). À désactiver pour les écrans qui gèrent leur propre liste. */
-  readonly scroll?: boolean;
-  readonly contentStyle?: StyleProp<ViewStyle>;
-  readonly testID?: string;
+  readonly scroll?: boolean | undefined;
+  readonly contentStyle?: StyleProp<ViewStyle> | undefined;
+  readonly testID?: string | undefined;
 }
 
 /**

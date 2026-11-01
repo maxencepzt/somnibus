@@ -8,10 +8,10 @@ export interface IconButtonProps {
   readonly glyph: string;
   /** Obligatoire : c'est la seule information pour VoiceOver/TalkBack. */
   readonly accessibilityLabel: string;
-  readonly accessibilityHint?: string;
+  readonly accessibilityHint?: string | undefined;
   readonly onPress: () => void;
-  readonly color?: keyof ColorTokens;
-  readonly testID?: string;
+  readonly color?: keyof ColorTokens | undefined;
+  readonly testID?: string | undefined;
 }
 
 /** Bouton carré de 48 pt portant un glyphe. */
