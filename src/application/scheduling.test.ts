@@ -1,4 +1,4 @@
-import { intervalTicker } from './scheduling';
+import { intervalTicker, timeoutTimer } from './scheduling';
 
 describe('intervalTicker', () => {
   beforeEach(() => jest.useFakeTimers());
@@ -12,5 +12,21 @@ describe('intervalTicker', () => {
     stop();
     jest.advanceTimersByTime(5_000);
     expect(callback).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('timeoutTimer', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('calls back once after the delay unless cancelled', () => {
+    const fired = jest.fn();
+    const cancelled = jest.fn();
+    timeoutTimer.after(1_000, fired);
+    const cancel = timeoutTimer.after(1_000, cancelled);
+    cancel();
+    jest.advanceTimersByTime(5_000);
+    expect(fired).toHaveBeenCalledTimes(1);
+    expect(cancelled).not.toHaveBeenCalled();
   });
 });
