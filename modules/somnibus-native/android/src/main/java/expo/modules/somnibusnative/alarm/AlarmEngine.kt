@@ -28,6 +28,9 @@ import expo.modules.somnibusnative.vibration.VibrationPlayer
  *   'headphones' jusqu'à l'arrêt. Les étapes suivantes gardent leur vibration (à défaut, la
  *   vibration de repli continue).
  *
+ * - Jamais d'étape muette : son impossible ou inaudible -> vibration `onHeadphonesLost` ;
+ *   route 'any' sans son embarqué -> sonnerie d'alarme par défaut (dans SoundPlayer).
+ *
  * Deux instances : [main] (alarme réelle : notification, événements, état persisté) et
  * [preview] (aperçus : ni notification ni événement).
  */
@@ -125,23 +128,34 @@ class AlarmEngine private constructor(private val isMain: Boolean) {
 
     // Vibration d'abord : la perte d'écouteurs détectée ci-dessous peut la remplacer.
     val stepVibration: NativeVibrationSpec? = step.vibration
-    when {
+    var vibrating = when {
       stepVibration != null -> vib.play(stepVibration)
       headphonesLost -> vib.play(p.onHeadphonesLost)
-      else -> vib.cancel()
-    }
-
-    val soundSpec = step.sound
-    if (soundSpec == null) {
-      snd.stop()
-    } else if (soundSpec.route == NativeSoundRoute.HEADPHONES && headphonesLost) {
-      snd.stop()
-    } else {
-      val ok = snd.play(soundSpec)
-      if (!ok && soundSpec.route == NativeSoundRoute.HEADPHONES && appContext?.let { AudioRouteMonitor.current(it).headphones } != true) {
-        onHeadphonesLost()
+      else -> {
+        vib.cancel()
+        false
       }
     }
+
+    var audible = false
+    val soundSpec = step.sound
+    if (soundSpec == null || (soundSpec.route == NativeSoundRoute.HEADPHONES && headphonesLost)) {
+      snd.stop()
+    } else {
+      when (snd.play(soundSpec)) {
+        SoundPlayer.Result.PLAYING -> audible = true
+        SoundPlayer.Result.NO_HEADPHONES, SoundPlayer.Result.LEAKED -> {
+          onHeadphonesLost()
+          vibrating = vibrating || headphonesLost
+        }
+        // Son impossible ou inaudible (volume média nul, ressource absente, sonnerie par défaut
+        // indisponible) : la vibration de repli prend le relais.
+        SoundPlayer.Result.SILENT, SoundPlayer.Result.FAILED -> vibrating = vib.play(p.onHeadphonesLost) || vibrating
+      }
+    }
+
+    // Jamais d'étape muette : ni son audible ni vibration -> vibration de repli.
+    if (!audible && !vibrating) vib.play(p.onHeadphonesLost)
 
     if (isMain && isPlaying) {
       SomnibusEvents.emitAlarmEvent(NativeAlarmEvent.stepReached(index, AppState.now()))

@@ -28,12 +28,13 @@ class VibrationPlayer(context: Context) {
     }
   }
 
-  fun play(spec: NativeVibrationSpec) {
-    val v = vibrator ?: return
-    if (!v.hasVibrator()) return
-    val effect = buildEffect(spec, v.hasAmplitudeControl())
+  /** Retourne vrai si une vibration a été lancée. */
+  fun play(spec: NativeVibrationSpec): Boolean {
+    val v = vibrator ?: return false
+    if (!v.hasVibrator()) return false
+    // Motif vide ou d'intensité nulle : on ne touche pas à la vibration en cours.
+    val effect = buildEffect(spec, v.hasAmplitudeControl()) ?: return false
     v.cancel()
-    if (effect == null) return
     try {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         vibrateWithAttributes33(v, effect)
@@ -45,8 +46,10 @@ class VibrationPlayer(context: Context) {
         @Suppress("DEPRECATION")
         v.vibrate(effect, attrs)
       }
+      return true
     } catch (e: RuntimeException) {
       Log.w(TAG, "vibrate failed", e)
+      return false
     }
   }
 
