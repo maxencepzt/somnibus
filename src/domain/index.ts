@@ -22,6 +22,7 @@ export * from './geo/projection';
 export * from './geo/polyline';
 
 // Réseau
+export * from './network/demo';
 export * from './network/queries';
 
 // Planification

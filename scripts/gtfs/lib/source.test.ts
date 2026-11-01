@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createZip } from '../test-utils/zip';
 import { readCsv } from './csv';
-import { openGtfsSource, type GtfsSource } from './source';
+import { cleanupOnSignal, openGtfsSource, type GtfsSource } from './source';
 
 const MINI = join(__dirname, '../../../fixtures/gtfs-mini');
 
@@ -29,9 +29,28 @@ describe('openGtfsSource', () => {
     const source = await openGtfsSource(MINI);
     expect(source.has('stops.txt')).toBe(true);
     expect(source.has('calendar.txt')).toBe(false);
+    expect(source.warnings).toEqual([]);
     const agencies = await rows(source, 'agency.txt');
     expect(agencies.map((a) => a.agency_name)).toEqual(['RATP', 'SNCF']);
     await expect(source.open('calendar.txt')).rejects.toThrow('calendar.txt absent');
+    await source.close();
+  });
+
+  it('prefers the shallowest entry when a file appears twice in the zip', async () => {
+    const path = join(dir, 'dup.zip');
+    await writeFile(
+      path,
+      createZip({
+        'old/agency.txt': 'agency_name\nAncienne\n',
+        'agency.txt': 'agency_name\nRacine\n',
+        'new/deeper/agency.txt': 'agency_name\nProfonde\n',
+      }),
+    );
+    const source = await openGtfsSource(path);
+    expect((await rows(source, 'agency.txt')).map((r) => r.agency_name)).toEqual(['Racine']);
+    expect(source.warnings).toEqual([
+      'agency.txt présent 3 fois dans le zip (old/agency.txt, agency.txt, new/deeper/agency.txt) : agency.txt retenu',
+    ]);
     await source.close();
   });
 
@@ -65,6 +84,7 @@ describe('openGtfsSource', () => {
     beforeAll(async () => {
       const zip = createZip({ 'agency.txt': await readFile(join(MINI, 'agency.txt')) });
       server = createServer((req, res) => {
+        if (req.url === '/slow.zip') return; // ne répond jamais
         if (req.url === '/gtfs.zip') {
           res.writeHead(200, { 'content-type': 'application/zip' });
           res.end(zip);
@@ -77,22 +97,67 @@ describe('openGtfsSource', () => {
       base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     });
     afterAll(async () => {
+      server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
     });
 
-    it('downloads the zip to a temporary file and removes it on close', async () => {
-      const before = (await readdir(tmpdir())).filter((n) => n.startsWith('somnibus-gtfs-'));
-      const source = await openGtfsSource(`${base}/gtfs.zip`);
-      expect((await rows(source, 'agency.txt')).length).toBe(2);
-      await source.close();
-      const after = (await readdir(tmpdir())).filter((n) => n.startsWith('somnibus-gtfs-'));
-      expect(after).toEqual(before);
+    const tempDirs = async () =>
+      (await readdir(tmpdir())).filter((n) => n.startsWith('somnibus-gtfs-'));
+
+    it('refuses plain http unless allowed', async () => {
+      await expect(openGtfsSource(`${base}/gtfs.zip`)).rejects.toThrow('URL non chiffrée refusée');
     });
 
-    it('reports an HTTP error', async () => {
-      await expect(openGtfsSource(`${base}/missing.zip`)).rejects.toThrow(
+    it('downloads the zip to a temporary file and removes it on close', async () => {
+      const before = await tempDirs();
+      const signalListeners = process.listenerCount('SIGINT');
+      const source = await openGtfsSource(`${base}/gtfs.zip`, { allowHttp: true });
+      expect(process.listenerCount('SIGINT')).toBe(signalListeners + 1);
+      expect((await rows(source, 'agency.txt')).length).toBe(2);
+      await source.close();
+      expect(process.listenerCount('SIGINT')).toBe(signalListeners);
+      expect(await tempDirs()).toEqual(before);
+    });
+
+    it('reports an HTTP error and cleans up', async () => {
+      const before = await tempDirs();
+      await expect(openGtfsSource(`${base}/missing.zip`, { allowHttp: true })).rejects.toThrow(
         'téléchargement impossible (404',
       );
+      expect(await tempDirs()).toEqual(before);
+    });
+
+    it('gives up after the timeout', async () => {
+      const before = await tempDirs();
+      await expect(
+        openGtfsSource(`${base}/slow.zip`, { allowHttp: true, timeoutMs: 100 }),
+      ).rejects.toThrow('téléchargement interrompu après 0 s');
+      expect(await tempDirs()).toEqual(before);
+    });
+  });
+
+  describe('cleanupOnSignal', () => {
+    it('registers SIGINT and SIGTERM handlers until unregistered', () => {
+      const before = [process.listenerCount('SIGINT'), process.listenerCount('SIGTERM')];
+      const cleanup = jest.fn();
+      const unregister = cleanupOnSignal(cleanup);
+      expect(process.listenerCount('SIGINT')).toBe((before[0] ?? 0) + 1);
+      expect(process.listenerCount('SIGTERM')).toBe((before[1] ?? 0) + 1);
+      unregister();
+      expect([process.listenerCount('SIGINT'), process.listenerCount('SIGTERM')]).toEqual(before);
+      expect(cleanup).not.toHaveBeenCalled();
+    });
+
+    it('cleans up then re-raises the signal', () => {
+      const kill = jest.spyOn(process, 'kill').mockImplementation(() => true);
+      const cleanup = jest.fn();
+      cleanupOnSignal(cleanup);
+      const before = process.listenerCount('SIGTERM');
+      process.emit('SIGTERM', 'SIGTERM');
+      expect(cleanup).toHaveBeenCalledTimes(1);
+      expect(kill).toHaveBeenCalledWith(process.pid, 'SIGTERM');
+      expect(process.listenerCount('SIGTERM')).toBe(before - 1);
+      kill.mockRestore();
     });
   });
 });

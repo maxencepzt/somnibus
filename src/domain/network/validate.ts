@@ -4,6 +4,9 @@ import type { TransitMode, TransitNetwork } from './types';
 const MODES: readonly TransitMode[] = ['metro', 'rer', 'train', 'tram', 'bus'];
 const COLOR = /^#[0-9A-Fa-f]{6}$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+/** Borne de plausibilité d'un temps entre deux gares consécutives (2 h). */
+export const MAX_SEGMENT_SECONDS = 7200;
+
 const SOURCE_FIELDS = ['name', 'license', 'licenseUrl', 'url', 'attribution'] as const;
 
 type Obj = Record<string, unknown>;
@@ -45,6 +48,8 @@ export function validateNetwork(input: unknown): Result<TransitNetwork, string[]
 
   if (!Array.isArray(input.lines)) {
     report('lines', 'un tableau est attendu');
+  } else if (input.lines.length === 0) {
+    report('lines', 'au moins une ligne attendue');
   } else {
     const lineIds = new Set<string>();
     const patternIds = new Set<string>();
@@ -72,6 +77,7 @@ export function validateNetwork(input: unknown): Result<TransitNetwork, string[]
       report('stations', 'un objet est attendu');
       return ids;
     }
+    if (Object.keys(stations).length === 0) report('stations', 'au moins une gare attendue');
     for (const [key, station] of Object.entries(stations)) {
       ids.add(key);
       const path = `stations[${JSON.stringify(key)}]`;
@@ -168,12 +174,15 @@ export function validateNetwork(input: unknown): Result<TransitNetwork, string[]
     if (stops.length < 2) {
       report(`${path}.stationIds`, `au moins 2 stations attendues, reçu ${stops.length}`);
     }
+    const seenAt = new Map<string, number>();
     stops.forEach((id: unknown, k: number) => {
       const at = `${path}.stationIds[${k}]`;
-      if (typeof id !== 'string') report(at, 'identifiant de station (chaîne) attendu');
-      else if (!stationIds.has(id)) report(at, `station inconnue ${show(id)}`);
-      else if (k > 0 && stops[k - 1] === id)
-        report(at, `même station que la précédente ${show(id)}`);
+      if (typeof id !== 'string') return report(at, 'identifiant de station (chaîne) attendu');
+      if (!stationIds.has(id)) report(at, `station inconnue ${show(id)}`);
+      const first = seenAt.get(id);
+      // Une desserte en boucle (A B C B D) rendrait ambiguë la position d'une gare.
+      if (first !== undefined) report(at, `station déjà desservie à l’index ${first} ${show(id)}`);
+      else seenAt.set(id, k);
     });
 
     const segments = pattern.segmentSeconds;
@@ -188,8 +197,11 @@ export function validateNetwork(input: unknown): Result<TransitNetwork, string[]
       );
     }
     segments.forEach((s: unknown, k: number) => {
-      if (typeof s !== 'number' || !Number.isFinite(s) || s <= 0) {
-        report(`${path}.segmentSeconds[${k}]`, `durée > 0 attendue, reçu ${show(s)}`);
+      if (typeof s !== 'number' || !(s > 0 && s <= MAX_SEGMENT_SECONDS)) {
+        report(
+          `${path}.segmentSeconds[${k}]`,
+          `durée > 0 et <= ${MAX_SEGMENT_SECONDS} s attendue, reçu ${show(s)}`,
+        );
       }
     });
   }
