@@ -11,6 +11,7 @@ import expo.modules.somnibusnative.alarm.AlarmEngine
 import expo.modules.somnibusnative.core.AppState
 import expo.modules.somnibusnative.core.SomnibusError
 import expo.modules.somnibusnative.core.SomnibusEvents
+import expo.modules.somnibusnative.core.TimedWakeLock
 import expo.modules.somnibusnative.permissions.PermissionChecks
 import expo.modules.somnibusnative.safetynet.SafetyNetScheduler
 
@@ -32,6 +33,7 @@ object TripController {
 
   private val handler = Handler(Looper.getMainLooper())
   private var graceRunnable: Runnable? = null
+  private val graceWakeLock = TimedWakeLock("jsGrace")
 
   /** @throws SomnibusError */
   fun startTrip(context: Context, session: NativeTripSession) {
@@ -112,12 +114,14 @@ object TripController {
       if (graceRunnable != null) return@runOnMain
       val runnable = Runnable {
         graceRunnable = null
+        graceWakeLock.release()
         val current = TripStore.load(ctx)
         if (current != null && current.sessionId == trip.sessionId && !current.alarmHandled && !AlarmEngine.main.isPlaying) {
           triggerNativeAlarm(ctx, source, current.program)
         }
       }
       graceRunnable = runnable
+      graceWakeLock.acquire(ctx, JS_GRACE_MS + 5_000L)
       handler.postDelayed(runnable, JS_GRACE_MS)
     }
   }
@@ -142,6 +146,7 @@ object TripController {
     SomnibusEvents.runOnMain {
       graceRunnable?.let { handler.removeCallbacks(it) }
       graceRunnable = null
+      graceWakeLock.release()
     }
   }
 }

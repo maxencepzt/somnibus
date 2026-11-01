@@ -8,6 +8,7 @@ import expo.modules.somnibusnative.NativeVibrationDriver
 import expo.modules.somnibusnative.alarm.AlarmEngine
 import expo.modules.somnibusnative.core.AppState
 import expo.modules.somnibusnative.core.SomnibusEvents
+import expo.modules.somnibusnative.core.TimedWakeLock
 import expo.modules.somnibusnative.trip.TripService
 
 /**
@@ -23,6 +24,7 @@ object BenchRunner {
   private var pendingStart: Runnable? = null
   private var running = false
   private var listenerInstalled = false
+  private val delayWakeLock = TimedWakeLock("benchDelay")
 
   val availableDrivers: List<String> =
     listOf(NativeVibrationDriver.AUTO.value, NativeVibrationDriver.ANDROID_VIBRATOR.value)
@@ -34,14 +36,17 @@ object BenchRunner {
       installListener()
       running = true
       TripService.acquireKeepAlive(ctx, TripService.REASON_BENCH)
+      val delay = test.delayMs.toLong().coerceAtLeast(0L)
+      delayWakeLock.acquire(ctx, delay + 5_000L)
       val start = Runnable {
         pendingStart = null
+        delayWakeLock.release()
         if (!running) return@Runnable
         val duration = test.durationMs.toLong().takeIf { it > 0 }
         AlarmEngine.main.play(ctx, test.program, fullScreen = !AppState.isInForeground, autoStopMs = duration)
       }
       pendingStart = start
-      handler.postDelayed(start, test.delayMs.toLong().coerceAtLeast(0L))
+      handler.postDelayed(start, delay)
     }
   }
 
@@ -53,6 +58,7 @@ object BenchRunner {
   private fun stopOnMain() {
     pendingStart?.let { handler.removeCallbacks(it) }
     pendingStart = null
+    delayWakeLock.release()
     if (running) {
       running = false
       AlarmEngine.main.stop(emitStopped = true)

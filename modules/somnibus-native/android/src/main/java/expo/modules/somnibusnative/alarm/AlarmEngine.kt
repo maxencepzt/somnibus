@@ -3,6 +3,7 @@ package expo.modules.somnibusnative.alarm
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.util.Log
 import expo.modules.somnibusnative.NativeAlarmEvent
 import expo.modules.somnibusnative.NativeAlarmProgram
@@ -43,6 +44,7 @@ class AlarmEngine private constructor(private val isMain: Boolean) {
   private var program: NativeAlarmProgram? = null
   private var headphonesLost = false
   private var currentStep = -1
+  private var wakeLock: PowerManager.WakeLock? = null
   private val stateListeners = mutableSetOf<StateListener>()
 
   @Volatile
@@ -88,6 +90,7 @@ class AlarmEngine private constructor(private val isMain: Boolean) {
     currentStep = -1
     isPlaying = true
 
+    acquireWakeLock(ctx)
     AudioRouteMonitor.start(ctx, ownerKey)
     AudioRouteMonitor.addListener(routeListener)
 
@@ -173,6 +176,7 @@ class AlarmEngine private constructor(private val isMain: Boolean) {
     vibration?.cancel()
     AudioRouteMonitor.removeListener(routeListener)
     AudioRouteMonitor.stop(ownerKey)
+    releaseWakeLock()
     program = null
     currentStep = -1
     headphonesLost = false
@@ -185,8 +189,30 @@ class AlarmEngine private constructor(private val isMain: Boolean) {
     if (!replacing) stateListeners.toList().forEach { it.onAlarmStateChanged(false) }
   }
 
+  /**
+   * Un service au premier plan n'empêche pas le processeur de dormir écran éteint : sans verrou,
+   * les étapes d'escalade (Handler) pourraient être retardées, surtout en vibration seule.
+   */
+  private fun acquireWakeLock(ctx: Context) {
+    if (wakeLock?.isHeld == true) return
+    val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
+    wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Somnibus:$ownerKey").apply {
+      setReferenceCounted(false)
+      acquire(WAKE_LOCK_TIMEOUT_MS)
+    }
+  }
+
+  private fun releaseWakeLock() {
+    val lock = wakeLock ?: return
+    wakeLock = null
+    if (lock.isHeld) lock.release()
+  }
+
   companion object {
     private const val TAG = "SomnibusAlarmEngine"
+
+    /** Une alarme ne sonne pas plus de 15 min sans action (garde-fou batterie). */
+    private const val WAKE_LOCK_TIMEOUT_MS = 15L * 60 * 1000
 
     /** Alarme réelle (playAlarm, géorepérage, filet, banc d'essai). */
     val main = AlarmEngine(isMain = true)
