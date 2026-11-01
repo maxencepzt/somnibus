@@ -1,0 +1,7 @@
+route_id,agency_id,route_short_name,route_long_name,route_type,route_color,route_text_color
+IDFM:C01371,IDFM:Operator_100,1,Métro mini,1,FFCD00,000000
+IDFM:C01743,IDFM:Operator_100,B,"RER mini, à branches",2,5291ce,FFFFFF
+IDFM:C01739,IDFM:1046,P,Transilien mini,2,,
+IDFM:C01389,IDFM:Operator_100,T3a,Tram mini,0,FA9ABA,
+IDFM:C01042,IDFM:Operator_100,42,Bus mini,3,6EC4E8,000000
+IDFM:C01999,IDFM:Operator_100,FUN,Funiculaire mini,7,,

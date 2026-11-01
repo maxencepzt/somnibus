@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Manifeste de la bibliothèque somnibus-native, fusionné automatiquement dans celui de l'app par
+  Gradle (manifest merger). Toutes les déclarations qui ne dépendent pas de l'app sont ici, à côté
+  des classes qu'elles référencent (voir docs/android-native.md, « Manifeste »). Le config plugin
+  withSomnibusAndroid.js ne gère que ce qui dépend du projet (sons dans res/raw).
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+  <!-- Localisation : précise pour le suivi, arrière-plan pour la Geofencing API (facultative). -->
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+  <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+
+  <!--
+    Service au premier plan : suivi (location) ; maintien pendant une alarme sans suivi ou un test
+    (systemExempted sur Android 14+ avec l'accès aux alarmes exactes, mediaPlayback sinon).
+  -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
+
+  <!-- Notifications (Android 13+), alarme plein écran (accès spécial sur Android 14+). -->
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+
+  <!-- Filet : AlarmManager.setAlarmClock (accès « Alarmes et rappels » sur Android 12+). -->
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+  <!-- Réarmer filet et géorepérage après un redémarrage pendant un trajet. -->
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+  <uses-permission android:name="android.permission.VIBRATE" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
+  <application>
+    <service
+      android:name="expo.modules.somnibusnative.trip.TripService"
+      android:exported="false"
+      android:foregroundServiceType="location|mediaPlayback|systemExempted" />
+
+    <activity
+      android:name="expo.modules.somnibusnative.alarm.AlarmActivity"
+      android:exported="false"
+      android:excludeFromRecents="true"
+      android:launchMode="singleInstance"
+      android:taskAffinity=""
+      android:showWhenLocked="true"
+      android:turnScreenOn="true"
+      android:screenOrientation="portrait"
+      android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+      android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+
+    <receiver
+      android:name="expo.modules.somnibusnative.alarm.AlarmActionReceiver"
+      android:exported="false" />
+
+    <receiver
+      android:name="expo.modules.somnibusnative.trip.GeofenceBroadcastReceiver"
+      android:exported="false" />
+
+    <receiver
+      android:name="expo.modules.somnibusnative.safetynet.SafetyNetReceiver"
+      android:exported="false" />
+
+    <receiver
+      android:name="expo.modules.somnibusnative.trip.BootReceiver"
+      android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+      </intent-filter>
+    </receiver>
+  </application>
+</manifest>

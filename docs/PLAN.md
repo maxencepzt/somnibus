@@ -22,7 +22,7 @@ Points vérifiés en ligne qui changent la conception :
 Hexagonal, en trois couches :
 
 1. **Domaine (TypeScript pur)** dans `src/domain/`. Aucun import de `react`, `react-native` ni `expo-*` (règle ESLint bloquante). Pas de `Date.now()` ni de `Math.random()` : l'heure arrive en paramètre. Tout est testé en TDD avec Jest en environnement Node.
-2. **Application** dans `src/app/` : un `TripController` qui fait tourner la machine à états du domaine, exécute les commandes qu'elle produit à travers des ports (interfaces) et expose un état observable à React.
+2. **Application** dans `src/application/` (`src/app/` est réservé aux routes expo-router) : un `TripController` qui fait tourner la machine à états du domaine, exécute les commandes qu'elle produit à travers des ports (interfaces) et expose un état observable à React.
 3. **Adaptateurs** : modules natifs (Swift, Kotlin) qui implémentent les ports, plus des faux adaptateurs en TS pour les tests et pour un mode « trajet simulé ».
 
 ### Qui décide quoi
@@ -38,11 +38,11 @@ La règle reste écrite et testée côté TS. Le natif n'applique qu'un repli d�
 
 ### Trois filets pour le déclenchement
 
-| Niveau | Mécanisme | Couvre |
-|---|---|---|
-| 1 | Positions continues → machine à états TS → programme d'alarme | Cas normal, app vivante en arrière-plan |
-| 2 | Géorepérage natif persistant (CLMonitor sur iOS, Geofencing API sur Android) sur l'arrêt de réveil, avec le programme d'alarme sauvegardé côté natif | App tuée par le système : l'OS la relance à l'entrée dans la zone et le natif sonne sans attendre JS |
-| 3 | Alarme système programmée (AlarmKit sur iOS, `AlarmManager.setAlarmClock` sur Android) à l'heure estimée + marge, annulée dès qu'un niveau 1 ou 2 a sonné | Tout le reste, y compris positions absentes sous terre |
+| Niveau | Mécanisme                                                                                                                                                 | Couvre                                                                                               |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| 1      | Positions continues → machine à états TS → programme d'alarme                                                                                             | Cas normal, app vivante en arrière-plan                                                              |
+| 2      | Géorepérage natif persistant (CLMonitor sur iOS, Geofencing API sur Android) sur l'arrêt de réveil, avec le programme d'alarme sauvegardé côté natif      | App tuée par le système : l'OS la relance à l'entrée dans la zone et le natif sonne sans attendre JS |
+| 3      | Alarme système programmée (AlarmKit sur iOS, `AlarmManager.setAlarmClock` sur Android) à l'heure estimée + marge, annulée dès qu'un niveau 1 ou 2 a sonné | Tout le reste, y compris positions absentes sous terre                                               |
 
 Le niveau 2 exige la localisation « Toujours » (iOS) ou « Toujours autoriser » (Android 10+). Avec seulement « Pendant l'utilisation », les niveaux 1 et 3 marchent, l'app le dit clairement à l'utilisateur.
 
@@ -50,7 +50,7 @@ Le niveau 2 exige la localisation « Toujours » (iOS) ou « Toujours autoriser 
 
 ```
 somnibus/
-├── app/                        # routes expo-router (écrans fins, délèguent à src/ui/screens)
+├── (racine)                    # config Expo, outillage
 ├── src/
 │   ├── domain/                 # TS pur, zéro dépendance RN/Expo
 │   │   ├── geo/                # distance, projection sur le tracé
@@ -61,7 +61,8 @@ somnibus/
 │   │   ├── trip/               # machine à états (reducer pur → état + commandes)
 │   │   ├── favorites/          # modèle et règles des favoris
 │   │   └── ports/              # interfaces implémentées par les adaptateurs
-│   ├── app/                    # TripController, stores, bootstrap, journal de trajet
+│   ├── app/                    # routes expo-router (écrans fins, délèguent à src/ui/screens)
+│   ├── application/            # TripController, stores, bootstrap, journal de trajet
 │   ├── adapters/
 │   │   ├── native/             # liaisons vers modules/somnibus-native
 │   │   ├── fake/               # faux ports (tests, trajet simulé)
@@ -92,30 +93,40 @@ Version de travail, les noms bougeront peut-être un peu au moment de figer.
 ### Réseau
 
 ```ts
-type StationId = string;   // StopArea IDFM, ex. "IDFM:71517"
-type LineId = string;      // ex. "IDFM:C01371"
+type StationId = string; // StopArea IDFM, ex. "IDFM:71517"
+type LineId = string; // ex. "IDFM:C01371"
 type TransitMode = 'metro' | 'rer' | 'train' | 'tram' | 'bus';
 
-interface Station { id: StationId; name: string; lat: number; lon: number }
+interface Station {
+  id: StationId;
+  name: string;
+  lat: number;
+  lon: number;
+}
 
-interface Pattern {                  // une desserte : suite ordonnée d'arrêts
+interface Pattern {
+  // une desserte : suite ordonnée d'arrêts
   id: string;
   directionId: 0 | 1;
-  headsign: string;                  // « La Défense »
+  headsign: string; // « La Défense »
   stationIds: StationId[];
-  segmentSeconds: number[];          // longueur = stationIds.length - 1 (médiane observée)
-  tripCount: number;                 // poids, pour choisir la desserte la plus courante
+  segmentSeconds: number[]; // longueur = stationIds.length - 1 (médiane observée)
+  tripCount: number; // poids, pour choisir la desserte la plus courante
 }
 
 interface Line {
-  id: LineId; shortName: string; longName: string; mode: TransitMode;
-  color: string; textColor: string;
+  id: LineId;
+  shortName: string;
+  longName: string;
+  mode: TransitMode;
+  color: string;
+  textColor: string;
   patterns: Pattern[];
 }
 
 interface TransitNetwork {
   schemaVersion: 1;
-  generatedAt: string;               // ISO
+  generatedAt: string; // ISO
   source: { name: string; license: string; url: string; feedVersion?: string };
   stations: Record<StationId, Station>;
   lines: Line[];
@@ -164,7 +175,13 @@ Règles prévues :
 ### Déclenchement
 
 ```ts
-interface LocationFix { lat: number; lon: number; accuracyMeters: number; timestamp: number; source?: 'gps' | 'network' | 'unknown' }
+interface LocationFix {
+  lat: number;
+  lon: number;
+  accuracyMeters: number;
+  timestamp: number;
+  source?: 'gps' | 'network' | 'unknown';
+}
 ```
 
 Le domaine déclenche si l'une de ces conditions est vraie :
@@ -242,7 +259,8 @@ reduceTrip(state: TripState, event: TripEvent): { state: TripState; commands: Tr
 ### Ports vers le natif
 
 ```ts
-interface TripTracker {                           // localisation + géorepérage + persistance de l'alarme
+interface TripTracker {
+  // localisation + géorepérage + persistance de l'alarme
   start(plan: TripPlan, program: AlarmProgram): Promise<void>;
   stop(): Promise<void>;
   onFix(cb: (fix: LocationFix) => void): Unsubscribe;
@@ -253,28 +271,52 @@ interface TripTracker {                           // localisation + géorepérag
 interface AlarmPlayer {
   play(program: AlarmProgram): Promise<void>;
   stop(): Promise<void>;
-  preview(item: { vibration?: VibrationPattern; sound?: SoundId; durationMs: number }): Promise<void>;
-  onEvent(cb: (e: { type: 'headphonesLost' | 'escalated' | 'stopped'; at: number }) => void): Unsubscribe;
+  preview(item: {
+    vibration?: VibrationPattern;
+    sound?: SoundId;
+    durationMs: number;
+  }): Promise<void>;
+  onEvent(
+    cb: (e: { type: 'headphonesLost' | 'escalated' | 'stopped'; at: number }) => void,
+  ): Unsubscribe;
 }
 
 interface AudioRouteMonitor {
-  current(): Promise<AudioRoute>;                 // { headphones: boolean; kind: 'wired' | 'bluetooth' | 'none' }
-  mediaVolume(): Promise<number>;                 // 0..1, pour avertir avant le départ
+  current(): Promise<AudioRoute>; // { headphones: boolean; kind: 'wired' | 'bluetooth' | 'none' }
+  mediaVolume(): Promise<number>; // 0..1, pour avertir avant le départ
   onChange(cb: (route: AudioRoute) => void): Unsubscribe;
 }
 
-interface SafetyNetScheduler { schedule(at: number, stationName: string): Promise<void>; cancel(): Promise<void> }
+interface SafetyNetScheduler {
+  schedule(at: number, stationName: string): Promise<void>;
+  cancel(): Promise<void>;
+}
 
-interface TripStatusPresenter { show(s: TripStatus): Promise<void>; update(s: TripStatus): Promise<void>; end(): Promise<void> }
+interface TripStatusPresenter {
+  show(s: TripStatus): Promise<void>;
+  update(s: TripStatus): Promise<void>;
+  end(): Promise<void>;
+}
 
-type PermissionKind = 'locationForeground' | 'locationAlways' | 'notifications' | 'alarms' | 'fullScreenIntent' | 'exactAlarm' | 'batteryOptimization';
+type PermissionKind =
+  | 'locationForeground'
+  | 'locationAlways'
+  | 'notifications'
+  | 'alarms'
+  | 'fullScreenIntent'
+  | 'exactAlarm'
+  | 'batteryOptimization';
 interface PermissionsGateway {
   status(kind: PermissionKind): Promise<'granted' | 'denied' | 'notDetermined' | 'notApplicable'>;
   request(kind: PermissionKind): Promise<'granted' | 'denied'>;
   openSettings(kind: PermissionKind): Promise<void>;
 }
 
-interface KeyValueStore { get<T>(key: string): T | null; set<T>(key: string, value: T): void; remove(key: string): void }
+interface KeyValueStore {
+  get<T>(key: string): T | null;
+  set<T>(key: string, value: T): void;
+  remove(key: string): void;
+}
 ```
 
 Le module Expo local `somnibus-native` expose ces fonctions à plat ; `src/adapters/native/` les enveloppe pour coller aux ports.
@@ -291,7 +333,7 @@ Le module Expo local `somnibus-native` expose ces fonctions à plat ; `src/adapt
   2. `SystemSoundDriver` : `kSystemSoundID_Vibrate` enchaînés (motif approximé par les pauses), session audio active ;
   3. `NotificationDriver` : notifications locales « time sensitive » rapprochées, chacune vibre une fois ;
   4. `AlarmKitDriver` : alarme AlarmKit immédiate avec un son quasi muet, pour profiter de la vibration système d'une vraie alarme.
-  Une stratégie de sélection essaie 1 au premier plan et une combinaison de 2 et 4 en arrière-plan, réglable depuis l'écran de test.
+     Une stratégie de sélection essaie 1 au premier plan et une combinaison de 2 et 4 en arrière-plan, réglable depuis l'écran de test.
 - **Filet** : AlarmKit (`AlarmManager`, `NSAlarmKitUsageDescription`), alarme à date fixe, annulée dès qu'une alarme principale a sonné.
 - **Live Activity** : `expo-widgets` (étape 4), contenu = `TripStatus`.
 
@@ -335,14 +377,14 @@ Le module Expo local `somnibus-native` expose ces fonctions à plat ; `src/adapt
 
 Définis dans `.claude/agents/` :
 
-| Agent | Périmètre | Ne touche pas à |
-|---|---|---|
-| `domain-logic` | `src/domain/**`, TDD strict (test rouge → commit `test:`, implémentation → commit `feat:`) | natif, UI |
-| `transit-data` | `scripts/gtfs/**`, `fixtures/**`, validation du schéma réseau | domaine hors `network/` |
-| `ui-ux` | `src/ui/**`, `app/**`, design system, accessibilité, tests de composants | domaine, natif |
-| `ios-native` | `modules/somnibus-native/ios/**`, config plugin iOS, Info.plist | Android, domaine |
-| `android-native` | `modules/somnibus-native/android/**`, config plugin Android, manifeste | iOS, domaine |
-| `reviewer` | lecture seule : qualité, cohérence des ports, permissions et manifestes, cas limites (écouteurs, app tuée, permission refusée), règles UI/UX | écrit seulement un rapport |
+| Agent            | Périmètre                                                                                                                                    | Ne touche pas à            |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| `domain-logic`   | `src/domain/**`, TDD strict (test rouge → commit `test:`, implémentation → commit `feat:`)                                                   | natif, UI                  |
+| `transit-data`   | `scripts/gtfs/**`, `fixtures/**`, validation du schéma réseau                                                                                | domaine hors `network/`    |
+| `ui-ux`          | `src/ui/**`, `app/**`, design system, accessibilité, tests de composants                                                                     | domaine, natif             |
+| `ios-native`     | `modules/somnibus-native/ios/**`, config plugin iOS, Info.plist                                                                              | Android, domaine           |
+| `android-native` | `modules/somnibus-native/android/**`, config plugin Android, manifeste                                                                       | iOS, domaine               |
+| `reviewer`       | lecture seule : qualité, cohérence des ports, permissions et manifestes, cas limites (écouteurs, app tuée, permission refusée), règles UI/UX | écrit seulement un rapport |
 
 Les interfaces de `src/domain/ports/` et `modules/somnibus-native/src/types.ts` sont figées en étape 1 ; un agent qui a besoin d'y toucher me le remonte au lieu de le faire.
 
@@ -355,6 +397,7 @@ Chaque étape se termine par un passage du `reviewer`, les corrections, puis le 
 **Étape 1, contrats** (moi) : types du réseau, ports, événements et commandes de la machine à états, types du module natif. Fichiers de types seulement, plus les faux ports.
 
 **Étape 2, en parallèle** :
+
 - `domain-logic` : géo, planification, déclenchement, programme d'alarme, machine à états, favoris ;
 - `transit-data` : script GTFS, fixtures, validation ;
 - `ui-ux` : design system et écrans du prototype branchés sur les faux ports ;

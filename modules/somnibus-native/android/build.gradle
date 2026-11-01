@@ -1,0 +1,25 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.somnibusnative'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.somnibusnative"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+  // lint.abortOnError = false est déjà appliqué par expo-module-gradle-plugin
+  // (le bloc lintOptions n'existe plus avec AGP 9).
+}
+
+dependencies {
+  // Même version que celle exposée par expo-modules-core 58 : pas de conflit de résolution.
+  // Apporte NotificationCompat, ServiceCompat, ContextCompat, ViewCompat.
+  implementation "androidx.core:core-ktx:1.17.0"
+  // Fused Location Provider et Geofencing API.
+  implementation "com.google.android.gms:play-services-location:21.3.0"
+}
