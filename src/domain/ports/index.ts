@@ -25,14 +25,15 @@ export interface Clock {
 }
 
 export interface TrackingSession {
+  /** Identifiant unique du trajet, généré par la couche application. */
+  readonly sessionId: string;
   readonly plan: TripPlan;
   readonly program: AlarmProgram;
   readonly status: TripStatus;
-  /** Échéance du filet natif (déjà décalée par le domaine). */
-  readonly nativeSafetyNetAt: EpochMs;
 }
 
 export interface RestoredTrip {
+  readonly sessionId: string;
   readonly plan: TripPlan;
   readonly program: AlarmProgram;
   /** Le natif a déjà déclenché l'alarme (géorepérage ou filet) pendant que JS était absent. */
@@ -40,6 +41,12 @@ export interface RestoredTrip {
 }
 
 export type NativeAlarmSource = 'geofence' | 'safetyNet';
+
+export interface TrackingError {
+  readonly code:
+    'permissionRevoked' | 'locationUnavailable' | 'serviceStopped' | 'geofenceUnavailable';
+  readonly message: string;
+}
 
 /** Localisation continue + géorepérage natif + persistance du trajet. */
 export interface TripTracker {
@@ -51,6 +58,7 @@ export interface TripTracker {
   onNativeAlarm(
     listener: (event: { readonly source: NativeAlarmSource; readonly at: EpochMs }) => void,
   ): Unsubscribe;
+  onError(listener: (error: TrackingError) => void): Unsubscribe;
 }
 
 export type AlarmPlayerEvent =
