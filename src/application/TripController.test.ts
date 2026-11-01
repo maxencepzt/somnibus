@@ -87,6 +87,8 @@ const ALL_GRANTED: PermissionKind[] = [
   'alarms',
 ];
 
+const NOT_APPLICABLE: PermissionKind[] = ['exactAlarm', 'fullScreenIntent', 'batteryOptimization'];
+
 interface TestDeps extends TripControllerDeps {
   readonly tracker: FakeTripTracker;
   readonly player: FakeAlarmPlayer;
@@ -103,6 +105,8 @@ interface TestDeps extends TripControllerDeps {
 const setup = (overrides: Partial<TestDeps> = {}) => {
   const permissions = new FakePermissionsGateway();
   for (const kind of ALL_GRANTED) permissions.statuses.set(kind, 'granted');
+  // Appareil iOS : les permissions propres à Android ne s'appliquent pas.
+  for (const kind of NOT_APPLICABLE) permissions.statuses.set(kind, 'notApplicable');
   let ids = 0;
   const deps: TestDeps = {
     network: metroNetwork(),
