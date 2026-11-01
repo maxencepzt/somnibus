@@ -1,4 +1,5 @@
 import { InMemoryKeyValueStore } from '@/adapters/fake';
+import { FakeCurrentPositionProvider } from '@/adapters/location';
 import { createFakeNative } from '@/adapters/native/testing';
 import { BundledNetworkRepository } from '@/adapters/network';
 
@@ -9,6 +10,7 @@ import { createServices } from './createServices';
 const baseConfig = () => ({
   store: new InMemoryKeyValueStore(),
   networkRepository: new BundledNetworkRepository(() => fixture as unknown),
+  positions: new FakeCurrentPositionProvider(),
   clock: { now: () => 0 },
   newId: () => 'id',
 });

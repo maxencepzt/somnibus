@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 
 import { InMemoryKeyValueStore } from '@/adapters/fake';
+import { FakeCurrentPositionProvider } from '@/adapters/location';
 import { BundledNetworkRepository } from '@/adapters/network';
 import { createServices, type Services } from '@/bootstrap';
 
@@ -16,6 +17,7 @@ async function services(): Promise<Services> {
     native: null,
     store: new InMemoryKeyValueStore(),
     networkRepository: new BundledNetworkRepository(() => fixture as unknown),
+    positions: new FakeCurrentPositionProvider(),
     clock: { now: () => 1000 },
     newId: () => `id-${(counter += 1)}`,
   });

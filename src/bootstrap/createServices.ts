@@ -18,7 +18,12 @@ import {
   KvSettingsRepository,
   KvTripJournalRepository,
 } from '@/adapters/storage';
-import { intervalTicker, TripController, type IdGenerator } from '@/application';
+import {
+  intervalTicker,
+  TripController,
+  type CurrentPositionProvider,
+  type IdGenerator,
+} from '@/application';
 import {
   DEFAULT_ALARM_SETTINGS,
   type AlarmPlayer,
@@ -46,6 +51,8 @@ export interface Services {
   readonly deviceInfo: DeviceInfoProvider;
   readonly audio: AudioRouteMonitor;
   readonly player: AlarmPlayer;
+  /** Position ponctuelle avant un trajet (station « ici », sens). */
+  readonly positions: CurrentPositionProvider;
   /** Accès direct au module natif pour le banc d'essai ; null hors development build. */
   readonly native: SomnibusNativeApi | null;
   readonly clock: Clock;
@@ -57,6 +64,7 @@ export interface ServicesConfig {
   readonly native: SomnibusNativeApi | null;
   readonly store: KeyValueStore;
   readonly networkRepository: NetworkRepository;
+  readonly positions: CurrentPositionProvider;
   readonly clock: Clock;
   readonly newId: IdGenerator;
   readonly onError?: (error: unknown, context: string) => void;
@@ -108,6 +116,7 @@ export async function createServices(config: ServicesConfig): Promise<Services> 
     deviceInfo: ports.deviceInfo,
     audio: ports.audioRoutes,
     player: ports.alarmPlayer,
+    positions: config.positions,
     native: config.native,
     clock: config.clock,
     newId: config.newId,
