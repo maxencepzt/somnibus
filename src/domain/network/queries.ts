@@ -59,6 +59,24 @@ export function lineStationIds(line: Line, directionId: 0 | 1): readonly Station
   return ordered;
 }
 
+/**
+ * Toutes les stations de la ligne dans l'ordre du sens 0, y compris celles desservies
+ * dans un seul sens (boucle de la 7bis ou de la 10, RER C) : les dessertes du sens 1
+ * sont retournées et fusionnées avec celles du sens 0.
+ */
+export function lineStations(line: Line): readonly StationId[] {
+  const forward = line.patterns.filter((p) => p.directionId === 0);
+  const backward = line.patterns
+    .filter((p) => p.directionId === 1)
+    .map((p) => ({
+      ...p,
+      directionId: 0 as const,
+      stationIds: [...p.stationIds].reverse(),
+      segmentSeconds: [...p.segmentSeconds].reverse(),
+    }));
+  return lineStationIds({ ...line, patterns: [...forward, ...backward] }, 0);
+}
+
 /** Toutes les stations desservies par la ligne, tous sens confondus. */
 export function lineStationSet(line: Line): ReadonlySet<StationId> {
   return new Set(line.patterns.flatMap((p) => p.stationIds));

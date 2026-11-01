@@ -596,7 +596,9 @@ describe('TripController plumbing', () => {
   it('notifies subscribers of every state change until they unsubscribe', async () => {
     const { controller } = setup();
     const seen: TripState['phase'][] = [];
-    const unsubscribe = controller.subscribe((state) => seen.push(state.phase));
+    const unsubscribe = controller.subscribe((state) => {
+      if (seen.at(-1) !== state.phase) seen.push(state.phase);
+    });
     await controller.start(request, DEFAULT_ALARM_SETTINGS);
     await controller.cancel();
     unsubscribe();
@@ -631,5 +633,128 @@ describe('TripController plumbing', () => {
     const controller = new TripController(deps);
     expect((await controller.start(request, DEFAULT_ALARM_SETTINGS)).kind).toBe('started');
     controller.dispose();
+  });
+});
+
+describe('TripController safety net state', () => {
+  it('starts with no safety net', () => {
+    expect(setup().controller.getSafetyNet()).toEqual({ status: 'notScheduled', nativeAt: null });
+  });
+
+  it('reports the native time actually scheduled, then its cancellation', async () => {
+    const { controller } = await started();
+    expect(controller.getSafetyNet()).toEqual({
+      status: 'scheduled',
+      nativeAt: nativeSafetyNetAt(plan.safetyNetAt, plan.estimatedArrivalAt),
+    });
+    const seen = jest.fn();
+    controller.subscribe(seen);
+    await controller.cancel();
+    expect(controller.getSafetyNet()).toEqual({ status: 'notScheduled', nativeAt: null });
+    expect(seen).toHaveBeenCalled();
+  });
+
+  it('follows rescheduling as progress advances', async () => {
+    const { controller, safetyNet, emitFix } = await started();
+    await emitFix(fix(at(1_450), T0 + 200_000));
+    expect(controller.getSafetyNet()).toEqual({
+      status: 'scheduled',
+      nativeAt: safetyNet.scheduled?.at,
+    });
+  });
+
+  it('says it is not scheduled when scheduling fails at departure', async () => {
+    const safetyNet = new FakeSafetyNetScheduler();
+    safetyNet.schedule = () => Promise.reject(new Error('refusé'));
+    const { controller } = await started({ safetyNet });
+    expect(controller.getSafetyNet()).toEqual({ status: 'notScheduled', nativeAt: null });
+  });
+
+  it('becomes unknown when a reschedule or a cancellation fails', async () => {
+    const safetyNet = new FakeSafetyNetScheduler();
+    const { controller, emitFix } = await started({ safetyNet });
+    const first = controller.getSafetyNet().nativeAt;
+    safetyNet.schedule = () => Promise.reject(new Error('refusé'));
+    await emitFix(fix(at(1_450), T0 + 200_000));
+    expect(controller.getSafetyNet()).toEqual({ status: 'unknown', nativeAt: first });
+
+    safetyNet.cancel = () => Promise.reject(new Error('refusé'));
+    await controller.cancel();
+    expect(controller.getSafetyNet()).toEqual({ status: 'unknown', nativeAt: first });
+  });
+
+  it('assumes the native net planned before a restart is still there', async () => {
+    const { controller, tracker } = setup();
+    tracker.restorable = { sessionId: 'trip-42', plan, program, alarming: false };
+    await controller.restore();
+    expect(controller.getSafetyNet()).toEqual({
+      status: 'unknown',
+      nativeAt: nativeSafetyNetAt(plan.safetyNetAt, plan.estimatedArrivalAt),
+    });
+  });
+});
+
+describe('TripController failed restore', () => {
+  const failingRestore = () => {
+    const tracker = new FakeTripTracker();
+    tracker.restorable = { sessionId: 'trip-42', plan, program, alarming: false };
+    tracker.start = () => Promise.reject(new Error('service refusé'));
+    const safetyNet = new FakeSafetyNetScheduler();
+    safetyNet.scheduled = { at: plan.safetyNetAt + 15_000, title: 't', body: 'b' };
+    return setup({ tracker, safetyNet });
+  };
+
+  it('goes back to idle but keeps the native safety net and reports it', async () => {
+    const env = failingRestore();
+    const stop = jest.spyOn(env.tracker, 'stop');
+    expect(await env.controller.restore()).toBe(false);
+    expect(env.controller.getState()).toEqual({ phase: 'idle' });
+    expect(env.safetyNet.scheduled?.at).toBe(plan.safetyNetAt + 15_000);
+    expect(stop).not.toHaveBeenCalled();
+    expect(env.controller.getIssues()).toEqual([
+      {
+        kind: 'restoreFailed',
+        at: T0,
+        message: 'service refusé',
+        nativeSafetyNetAt: nativeSafetyNetAt(plan.safetyNetAt, plan.estimatedArrivalAt),
+      },
+    ]);
+  });
+
+  it('keeps the issue after going home, until the next start or an explicit dismissal', async () => {
+    const env = failingRestore();
+    await env.controller.restore();
+    env.controller.reset();
+    expect(env.controller.getIssues().map((i) => i.kind)).toEqual(['restoreFailed']);
+    env.controller.dismissIssues();
+    expect(env.controller.getIssues()).toEqual([]);
+
+    await env.controller.restore();
+    env.tracker.start = FakeTripTracker.prototype.start.bind(env.tracker);
+    expect(env.controller.getIssues().map((i) => i.kind)).toEqual(['restoreFailed']);
+    await env.controller.start(request, DEFAULT_ALARM_SETTINGS);
+    expect(env.controller.getIssues()).toEqual([]);
+  });
+});
+
+describe('TripController issues', () => {
+  it('keeps only the most recent issue of each kind', async () => {
+    const { controller, tracker, clock } = await started();
+    tracker.errors.emit({ code: 'locationUnavailable', message: 'GPS perdu' });
+    clock.set(T0 + 10_000);
+    tracker.errors.emit({ code: 'serviceStopped', message: 'service arrêté' });
+    expect(controller.getIssues()).toEqual([
+      { kind: 'trackingLost', at: T0 + 10_000, code: 'serviceStopped', message: 'service arrêté' },
+    ]);
+  });
+
+  it('clears a tracking loss at the first fix accepted after it', async () => {
+    const { controller, tracker, emitFix } = await started();
+    await emitFix(fix(at(300), T0 + 60_000));
+    tracker.errors.emit({ code: 'locationUnavailable', message: 'GPS perdu' });
+    await emitFix(fix(at(400), T0 + 60_000 - 31_000));
+    expect(controller.getIssues().map((i) => i.kind)).toEqual(['trackingLost']);
+    await emitFix(fix(at(500), T0 + 70_000));
+    expect(controller.getIssues()).toEqual([]);
   });
 });

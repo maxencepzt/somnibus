@@ -361,6 +361,7 @@ describe('reduceTrip RESTORE', () => {
       progress: { reachedIndex: 0, lastFix: null },
       startedAt: plan.plannedAt,
       safetyNetAt: plan.safetyNetAt,
+      restored: true,
     });
     expect(commands).toEqual([
       { type: 'START_TRACKING', plan, program },
@@ -474,6 +475,20 @@ describe('reduceTrip TRACKING_FAILED', () => {
     expect(reduceTrip(riding, { type: 'TRACKING_FAILED', now: T0 })).toEqual({
       state: idle,
       commands: [{ type: 'CANCEL_SAFETY_NET' }, { type: 'STOP_TRACKING' }, { type: 'END_STATUS' }],
+    });
+  });
+
+  it('keeps the native safety net when tracking cannot resume after a restore', () => {
+    const restored = reduceTrip(idle, {
+      type: 'RESTORE',
+      plan,
+      program,
+      alarming: false,
+      now: T0 + 60_000,
+    }).state;
+    expect(reduceTrip(restored, { type: 'TRACKING_FAILED', now: T0 + 61_000 })).toEqual({
+      state: idle,
+      commands: [{ type: 'END_STATUS' }],
     });
   });
 

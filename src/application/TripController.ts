@@ -2,6 +2,7 @@ import {
   buildAlarmProgramForPlan,
   haversineMeters,
   hasBlockingWarning,
+  nativeSafetyNetAt,
   planTrip,
   preflightChecks,
   reduceTrip,
@@ -136,6 +137,17 @@ export type TripIssue =
     }
   | { readonly kind: 'safetyNetNotScheduled'; readonly at: EpochMs; readonly message: string }
   | { readonly kind: 'alarmPlaybackFailed'; readonly at: EpochMs; readonly message: string }
+  /**
+   * Le trajet retrouvé au démarrage n'a pas pu reprendre son suivi : l'état est revenu à 'idle'
+   * mais le filet natif a été conservé. Reste affiché jusqu'au prochain départ ou `dismissIssues()`.
+   */
+  | {
+      readonly kind: 'restoreFailed';
+      readonly at: EpochMs;
+      readonly message: string;
+      /** Heure du filet natif conservé, si connue. */
+      readonly nativeSafetyNetAt: EpochMs | null;
+    }
   | {
       readonly kind: 'commandFailed';
       readonly at: EpochMs;
@@ -143,7 +155,17 @@ export type TripIssue =
       readonly message: string;
     };
 
-/** Appelé à chaque changement d'état ou d'incidents (relire `getState` / `getIssues`). */
+/** Filet natif tel que le contrôleur le connaît. */
+export interface SafetyNetState {
+  /** 'unknown' : un trajet repris ou une commande échouée laisse un doute. */
+  readonly status: 'scheduled' | 'notScheduled' | 'unknown';
+  /** Heure du filet NATIF programmé (ou supposé l'être), pas l'échéance JS. */
+  readonly nativeAt: EpochMs | null;
+}
+
+const NO_SAFETY_NET: SafetyNetState = { status: 'notScheduled', nativeAt: null };
+
+/** Appelé à chaque changement d'état, d'incidents ou de filet (relire les accesseurs). */
 export type TripStateListener = (state: TripState) => void;
 
 type ActiveState = Extract<TripState, { phase: 'riding' | 'alarming' }>;
@@ -174,6 +196,7 @@ type Lane = 'main' | 'alarm';
 export class TripController {
   private state: TripState = { phase: 'idle' };
   private issues: readonly TripIssue[] = [];
+  private safetyNetState: SafetyNetState = NO_SAFETY_NET;
   private sessionId: string | null = null;
   private readonly lanes: Record<Lane, Promise<void>> = {
     main: Promise.resolve(),
@@ -206,7 +229,17 @@ export class TripController {
     return this.issues;
   }
 
-  /** Abonnement aux changements d'état et d'incidents (pas d'appel immédiat). */
+  /** Filet natif programmé (heure native, pas l'échéance JS). */
+  getSafetyNet(): SafetyNetState {
+    return this.safetyNetState;
+  }
+
+  /** Efface les incidents affichés (y compris `restoreFailed`). */
+  dismissIssues(): void {
+    this.setIssues([]);
+  }
+
+  /** Abonnement aux changements d'état, d'incidents et de filet (pas d'appel immédiat). */
   subscribe(listener: TripStateListener): Unsubscribe {
     this.listeners.add(listener);
     return () => {
@@ -270,7 +303,10 @@ export class TripController {
     return { kind: 'started', plan, program, warnings };
   }
 
-  /** Au démarrage de l'app : reprend un trajet encore actif côté natif. */
+  /**
+   * Au démarrage de l'app : reprend un trajet encore actif côté natif.
+   * Renvoie true si un trajet est en cours après la reprise.
+   */
   async restore(): Promise<boolean> {
     if (isActive(this.state)) return false;
     const restored = await this.deps.tracker.restore();
@@ -282,6 +318,11 @@ export class TripController {
       if (!known) this.deps.journal.startTrip(restored.sessionId, restored.plan.plannedAt);
     });
     this.journal({ kind: 'note', at: now, message: 'Trajet restauré au démarrage' });
+    // Le filet natif a été programmé avant le redémarrage : on suppose qu'il l'est toujours.
+    this.setSafetyNet({
+      status: 'unknown',
+      nativeAt: nativeSafetyNetAt(restored.plan.safetyNetAt, restored.plan.estimatedArrivalAt),
+    });
     this.dispatch({
       type: 'RESTORE',
       plan: restored.plan,
@@ -290,7 +331,7 @@ export class TripController {
       now,
     });
     await this.settled();
-    return true;
+    return isActive(this.state);
   }
 
   async acknowledge(): Promise<void> {
@@ -308,7 +349,9 @@ export class TripController {
   /** Retour à l'accueil après un réveil ou une annulation. */
   reset(): void {
     this.dispatch({ type: 'RESET' });
-    if (this.state.phase === 'idle') this.setIssues([]);
+    if (this.state.phase === 'idle') {
+      this.setIssues(this.issues.filter((issue) => issue.kind === 'restoreFailed'));
+    }
   }
 
   dispose(): void {
@@ -331,6 +374,10 @@ export class TripController {
       });
     }
     this.dispatch({ type: 'LOCATION', fix, receivedAt });
+    // Première position acceptée après une perte de suivi : l'incident est levé.
+    if (isActive(this.state) && this.state.progress.lastFix === fix) {
+      this.removeIssue('trackingLost');
+    }
   }
 
   private onNativeAlarm(source: NativeAlarmSource, at: number): void {
@@ -429,6 +476,10 @@ export class TripController {
   private onCommandSucceeded(command: TripCommand): void {
     if (command.type === 'PLAY_ALARM') {
       this.dispatch({ type: 'ALARM_STARTED', now: this.deps.clock.now() });
+    } else if (command.type === 'SCHEDULE_SAFETY_NET') {
+      this.setSafetyNet({ status: 'scheduled', nativeAt: command.at });
+    } else if (command.type === 'CANCEL_SAFETY_NET') {
+      this.setSafetyNet(NO_SAFETY_NET);
     }
   }
 
@@ -440,7 +491,16 @@ export class TripController {
     switch (command.type) {
       case 'START_TRACKING':
         this.startFailure = error;
-        this.addIssue({ kind: 'commandFailed', at, command: command.type, message });
+        if (this.state.phase === 'riding' && this.state.restored === true) {
+          this.addIssue({
+            kind: 'restoreFailed',
+            at,
+            message,
+            nativeSafetyNetAt: this.safetyNetState.nativeAt,
+          });
+        } else {
+          this.addIssue({ kind: 'commandFailed', at, command: command.type, message });
+        }
         this.dispatch({ type: 'TRACKING_FAILED', now: at });
         break;
       case 'PLAY_ALARM':
@@ -449,6 +509,16 @@ export class TripController {
         break;
       case 'SCHEDULE_SAFETY_NET':
         this.addIssue({ kind: 'safetyNetNotScheduled', at, message });
+        // Un filet déjà programmé avant cet échec peut subsister.
+        this.setSafetyNet(
+          this.safetyNetState.status === 'notScheduled'
+            ? NO_SAFETY_NET
+            : { status: 'unknown', nativeAt: this.safetyNetState.nativeAt },
+        );
+        break;
+      case 'CANCEL_SAFETY_NET':
+        this.addIssue({ kind: 'commandFailed', at, command: command.type, message });
+        this.setSafetyNet({ status: 'unknown', nativeAt: this.safetyNetState.nativeAt });
         break;
       default:
         this.addIssue({ kind: 'commandFailed', at, command: command.type, message });
@@ -489,13 +559,27 @@ export class TripController {
   // --- Incidents et journal ----------------------------------------------------
 
   private setIssues(issues: readonly TripIssue[]): void {
-    if (issues.length === 0 && this.issues.length === 0) return;
+    const unchanged =
+      issues.length === this.issues.length && issues.every((issue, i) => issue === this.issues[i]);
+    if (unchanged) return;
     this.issues = issues;
     this.notify();
   }
 
+  /** Un incident par type : le plus récent remplace le précédent. */
   private addIssue(issue: TripIssue): void {
-    this.setIssues([...this.issues, issue]);
+    this.setIssues([...this.issues.filter((i) => i.kind !== issue.kind), issue]);
+  }
+
+  private removeIssue(kind: TripIssue['kind']): void {
+    this.setIssues(this.issues.filter((i) => i.kind !== kind));
+  }
+
+  private setSafetyNet(next: SafetyNetState): void {
+    const current = this.safetyNetState;
+    if (current.status === next.status && current.nativeAt === next.nativeAt) return;
+    this.safetyNetState = next;
+    this.notify();
   }
 
   /** Exécute sans jamais laisser une exception (journal, abonné, onError) remonter. */

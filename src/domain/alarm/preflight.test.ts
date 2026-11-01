@@ -146,7 +146,7 @@ describe('preflightChecks', () => {
     ]);
   });
 
-  it('informs about permissions never asked for', () => {
+  it('warns about notifications and informs about alarms never asked for', () => {
     expect(
       preflightChecks(DEFAULT_ALARM_SETTINGS, HEADPHONES, 0.6, {
         ...ALL_GRANTED,
@@ -155,7 +155,7 @@ describe('preflightChecks', () => {
         exactAlarm: 'notDetermined',
       }),
     ).toEqual([
-      { code: 'NOTIFICATIONS_NOT_REQUESTED', severity: 'info' },
+      { code: 'NOTIFICATIONS_NOT_REQUESTED', severity: 'warning' },
       { code: 'SAFETY_NET_NOT_REQUESTED', severity: 'info', permission: 'alarms' },
       { code: 'SAFETY_NET_NOT_REQUESTED', severity: 'info', permission: 'exactAlarm' },
     ]);
