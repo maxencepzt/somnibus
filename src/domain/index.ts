@@ -33,6 +33,7 @@ export * from './planning/safetyNet';
 // Déclenchement
 export * from './trigger/zone';
 export * from './trigger/evaluateFix';
+export * from './trigger/signal';
 
 // Alarme
 export * from './alarm/patterns';
