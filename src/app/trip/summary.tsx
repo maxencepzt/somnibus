@@ -1,8 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
 
-import { useTripSummaryPreview } from '@/ui/preview/useTripSummaryPreview';
+import { useTripSummaryViewModel } from '@/ui/connected/useTripSummaryViewModel';
 import { PreflightSheet } from '@/ui/screens/PreflightSheet';
+import { StatusScreen } from '@/ui/screens/StatusScreen';
 import { TripSummaryScreen } from '@/ui/screens/TripSummaryScreen';
 
 export default function SummaryRoute() {
@@ -11,38 +11,38 @@ export default function SummaryRoute() {
     destinationId?: string;
     originId?: string;
   }>();
-  const { summary, preflight } = useTripSummaryPreview(params);
-  const [checking, setChecking] = useState(false);
+  const vm = useTripSummaryViewModel(params, {
+    onOpenAlarmSettings: () => router.push('/settings/alarm'),
+  });
 
-  const start = () => {
-    setChecking(false);
-    router.replace('/trip/active');
-  };
-
+  if (vm.status === 'loading') {
+    return (
+      <StatusScreen
+        kind="loading"
+        message="Recherche de ta position…"
+        onBack={() => router.back()}
+      />
+    );
+  }
+  if (vm.status === 'unknownLine') {
+    return <StatusScreen kind="error" title="Trajet introuvable" onBack={() => router.back()} />;
+  }
+  const { summary, launcher } = vm;
   return (
     <>
       <TripSummaryScreen
         {...summary}
+        notice={launcher.message}
         onEditOrigin={() =>
           router.push({
             pathname: '/trip/origin',
-            params: { lineId: params.lineId ?? '', destinationId: summary.destinationName },
+            params: { lineId: params.lineId ?? '', destinationId: params.destinationId ?? '' },
           })
         }
         onEditAlarm={() => router.push('/settings/alarm')}
-        onStart={() => setChecking(true)}
         onBack={() => router.back()}
       />
-      <PreflightSheet
-        {...preflight}
-        visible={checking}
-        onProceed={start}
-        onFix={() => {
-          setChecking(false);
-          router.push('/settings/alarm');
-        }}
-        onDismiss={() => setChecking(false)}
-      />
+      <PreflightSheet {...launcher.sheet} />
     </>
   );
 }
