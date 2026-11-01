@@ -41,11 +41,15 @@ export function useJournalViewModel(
     (tripId: string) => {
       setError(null);
       setExportingId(tripId);
-      share(tripId, journal.export(tripId))
-        .catch((e: unknown) =>
-          setError(`Export impossible : ${e instanceof Error ? e.message : String(e)}`),
-        )
-        .finally(() => setExportingId(null));
+      const fail = (e: unknown) =>
+        setError(`Export impossible : ${e instanceof Error ? e.message : String(e)}`);
+      let shared: Promise<void>;
+      try {
+        shared = share(tripId, journal.export(tripId));
+      } catch (e: unknown) {
+        shared = Promise.reject(e);
+      }
+      shared.catch(fail).finally(() => setExportingId(null));
     },
     [journal, share],
   );

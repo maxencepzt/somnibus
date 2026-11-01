@@ -110,3 +110,15 @@ export function AlarmScreen({
 }
 
 const styles = StyleSheet.create({ fill: { flex: 1 } });
+
+/** Fond d'alarme seul, le temps de quitter l'écran après le réveil (pas de flash). */
+export function AlarmBackdrop() {
+  const { colors } = useTheme();
+  return (
+    <View
+      testID="alarm-backdrop"
+      accessibilityLabel="Alarme terminée"
+      style={[styles.fill, { backgroundColor: colors.alarmBg }]}
+    />
+  );
+}

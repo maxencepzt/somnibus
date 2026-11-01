@@ -3,9 +3,8 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   findDuplicate,
   findLine,
-  MAX_ORIGIN_DISTANCE_METERS,
-  nearestLineStation,
   planTrip,
+  resolveOrigin,
   type StationId,
   type WakeStopsBefore,
 } from '@/domain';
@@ -13,7 +12,9 @@ import { useAlarmSettings, useFavorites, useServices } from '@/state';
 
 import type { TripSummaryScreenProps, WakeOption } from '../screens/TripSummaryScreen';
 import { alarmSummaryOf, planErrorMessage, stationName, toPickerLine } from './format';
-import { useTripLauncher, type TripLauncher } from './useTripLauncher';
+import { useTripLauncher, type TripLauncher, type TripStartedHandler } from './useTripLauncher';
+
+const POSITION_MISSING = 'Position introuvable : choisis ta station de départ.';
 
 type Origin =
   | { readonly status: 'loading' }
@@ -39,7 +40,7 @@ export function useTripSummaryViewModel(
     destinationId?: string | undefined;
     originId?: string | undefined;
   },
-  options: { onOpenAlarmSettings: () => void },
+  options: { onOpenAlarmSettings: () => void; onTripStarted?: TripStartedHandler | undefined },
 ): TripSummaryViewModel {
   const { network, positions, clock } = useServices();
   const { favorites, add } = useFavorites();
@@ -62,28 +63,28 @@ export function useTripSummaryViewModel(
         if (current === null) {
           setPositionOrigin({
             status: 'missing',
-            reason: 'Position introuvable : choisis ta station de départ.',
+            reason: POSITION_MISSING,
           });
           return;
         }
-        const nearest = nearestLineStation(network, line, current.position);
-        if (nearest === null || nearest.distanceMeters > MAX_ORIGIN_DISTANCE_METERS) {
+        const resolved = resolveOrigin(network, line.id, current.position);
+        if (resolved.ok) {
           setPositionOrigin({
-            status: 'missing',
-            reason: planErrorMessage({
-              code: 'ORIGIN_TOO_FAR',
-              distanceMeters: nearest?.distanceMeters ?? Infinity,
-            }),
+            status: 'ready',
+            stationId: resolved.value.stationId,
+            fromPosition: true,
           });
-          return;
+        } else if (resolved.error.code === 'ORIGIN_TOO_FAR') {
+          setPositionOrigin({ status: 'missing', reason: planErrorMessage(resolved.error) });
+        } else {
+          setPositionOrigin({ status: 'missing', reason: POSITION_MISSING });
         }
-        setPositionOrigin({ status: 'ready', stationId: nearest.station.id, fromPosition: true });
       })
       .catch(() => {
         if (active) {
           setPositionOrigin({
             status: 'missing',
-            reason: 'Position introuvable : choisis ta station de départ.',
+            reason: POSITION_MISSING,
           });
         }
       });
@@ -178,6 +179,7 @@ export function useTripSummaryViewModel(
       saveAsFavorite: save,
       canSaveAsFavorite,
       error,
+      starting: launcher.busy,
       onChangeWakeStops: setWakeStopsBefore,
       onChangeSaveAsFavorite: setSaveAsFavorite,
       onStart,

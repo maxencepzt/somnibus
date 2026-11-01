@@ -1,9 +1,6 @@
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import { BackHandler } from 'react-native';
 
-import { InMemoryKeyValueStore } from '@/adapters/fake';
-import { PreferencesRepository } from '@/state/preferences';
-
 import { createTestRig, METRO_1, NEAR_NATION, STATIONS, type TestRig } from './testing/services';
 
 /**
@@ -15,10 +12,7 @@ jest.mock('@/ui/components/HoldToConfirmButton', () =>
   jest.requireActual('@/ui/testing/HoldToConfirmButtonStub'),
 );
 
-const mockRuntime: { rig: TestRig | null; preferences: PreferencesRepository | null } = {
-  rig: null,
-  preferences: null,
-};
+const mockRuntime: { rig: TestRig | null } = { rig: null };
 
 jest.mock('@/bootstrap/runtime', () => ({
   createRuntimeServices: async () => {
@@ -27,16 +21,11 @@ jest.mock('@/bootstrap/runtime', () => ({
   },
 }));
 
-jest.mock('@/state/runtimePreferences', () => ({
-  runtimePreferences: () => mockRuntime.preferences,
-}));
-
 const APP_DIR = './src/app';
 
 async function boot(url: string, options: Parameters<typeof createTestRig>[0] = {}) {
   const rig = await createTestRig(options);
   mockRuntime.rig = rig;
-  mockRuntime.preferences = rig.preferences;
   const view = await renderRouter(APP_DIR, { initialUrl: url });
   return { rig, view };
 }
@@ -65,7 +54,6 @@ describe('routes', () => {
     const rig = await createTestRig();
     addFavorite(rig);
     mockRuntime.rig = rig;
-    mockRuntime.preferences = rig.preferences;
     await renderRouter(APP_DIR, { initialUrl: '/' });
     expect(await screen.findByRole('header', { name: 'Somnibus' })).toBeOnTheScreen();
     expect(
@@ -74,9 +62,8 @@ describe('routes', () => {
   });
 
   it('sends a first launch to the onboarding', async () => {
-    const rig = await createTestRig({ grant: [] });
+    const rig = await createTestRig({ grant: [], onboardingDone: false });
     mockRuntime.rig = rig;
-    mockRuntime.preferences = new PreferencesRepository(new InMemoryKeyValueStore());
     const view = await renderRouter(APP_DIR, { initialUrl: '/' });
     expect(await screen.findByRole('header', { name: 'Suivre ton trajet' })).toBeOnTheScreen();
     expect(view.getPathname()).toBe('/onboarding');
@@ -101,6 +88,25 @@ describe('routes', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Arrêter le trajet' }));
     await waitFor(() => expect(view.getPathname()).toBe('/'));
     expect(rig.services.trip.getState().phase).toBe('idle');
+    // Le favori enregistré au départ est déjà sur l'accueil.
+    expect(
+      await screen.findByRole('button', { name: /^Métro ligne 1 vers La Défense/ }),
+    ).toBeOnTheScreen();
+  });
+
+  it('stays on the summary when tracking fails to start', async () => {
+    const { rig, view } = await boot('/trip/summary?lineId=IDFM:C01371&destinationId=IDFM:71517', {
+      position: NEAR_NATION,
+    });
+    rig.device.start = () =>
+      new Promise((_, reject) => setTimeout(() => reject(new Error('GPS indisponible')), 10));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Me réveiller' }));
+    expect(
+      await screen.findByText('Le suivi n’a pas pu démarrer : GPS indisponible'),
+    ).toBeOnTheScreen();
+    expect(view.getPathname()).toBe('/trip/summary');
+    expect(rig.services.trip.getState().phase).toBe('idle');
+    expect(rig.services.favorites.list()).toEqual([]);
   });
 
   it('opens the alarm when it rings, and goes home once awake', async () => {
@@ -117,7 +123,6 @@ describe('routes', () => {
         rig.services.settings.loadAlarmSettings(),
       );
     });
-    await waitFor(() => expect(view.getPathname()).toBe('/trip/active'));
     await act(async () => {
       rig.device.nativeAlarms.emit({ source: 'geofence', at: rig.clock.now() });
       await rig.services.trip.settled();

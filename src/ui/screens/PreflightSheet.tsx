@@ -25,6 +25,8 @@ export interface PreflightSheetProps {
   readonly proceedLabel?: string | undefined;
   /** « Choisir une autre alarme », « Corriger », « Ouvrir les réglages ». */
   readonly fixLabel?: string | undefined;
+  /** Départ en cours : boutons inactifs. */
+  readonly busy?: boolean | undefined;
   readonly onProceed: () => void;
   readonly onFix: () => void;
   readonly onDismiss: () => void;
@@ -39,6 +41,7 @@ export function PreflightSheet({
   issues,
   proceedLabel = 'Partir quand même',
   fixLabel = 'Corriger',
+  busy = false,
   onProceed,
   onFix,
   onDismiss,
@@ -74,10 +77,10 @@ export function PreflightSheet({
 
       <View style={{ gap: spacing.xs, paddingTop: spacing.sm }}>
         {blocking ? (
-          <PrimaryButton label={fixLabel} onPress={onFix} />
+          <PrimaryButton label={fixLabel} onPress={onFix} busy={busy} />
         ) : (
           <>
-            <PrimaryButton label={proceedLabel} onPress={onProceed} />
+            <PrimaryButton label={proceedLabel} onPress={onProceed} busy={busy} />
             <LinkButton label={fixLabel} onPress={onFix} />
           </>
         )}

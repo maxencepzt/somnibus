@@ -1,12 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 
-import {
-  findLine,
-  lineStationIds,
-  MAX_ORIGIN_DISTANCE_METERS,
-  nearestLineStation,
-  type StationId,
-} from '@/domain';
+import { findLine, lineStations, resolveOrigin, type StationId } from '@/domain';
 import { useFavorites, useServices } from '@/state';
 
 import type { PickerStation } from '../screens/DestinationPickerScreen';
@@ -45,10 +39,8 @@ export function useNearestStationId(lineId: string | undefined): StationId | nul
       .current()
       .then((current) => {
         if (!active || current === null) return;
-        const found = nearestLineStation(network, line, current.position);
-        if (found !== null && found.distanceMeters <= MAX_ORIGIN_DISTANCE_METERS) {
-          setNearest(found.station.id);
-        }
+        const resolved = resolveOrigin(network, line.id, current.position);
+        if (resolved.ok) setNearest(resolved.value.stationId);
       })
       .catch(() => undefined);
     return () => {
@@ -75,7 +67,7 @@ export function useStationPickerViewModel(
     if (!line) return null;
     return {
       line: toPickerLine(line),
-      stations: lineStationIds(line, 0).map((id) => ({
+      stations: lineStations(line).map((id) => ({
         id,
         name: stationName(network, id),
         isHere: id === here,

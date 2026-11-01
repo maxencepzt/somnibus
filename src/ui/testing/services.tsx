@@ -20,7 +20,7 @@ import { BundledNetworkRepository } from '@/adapters/network';
 import { createServices, type Services } from '@/bootstrap';
 import type { CurrentPosition } from '@/application';
 import type { PermissionKind } from '@/domain';
-import { PreferencesProvider, PreferencesRepository, StaticServicesProvider } from '@/state';
+import { StaticServicesProvider, type PreferencesRepository, type RestoreStatus } from '@/state';
 
 import fixture from '../../../fixtures/network.fixture.json';
 import { ThemeProvider } from '../theme';
@@ -66,7 +66,11 @@ const LOCATION_AND_ALARMS: readonly PermissionKind[] = [
 ];
 
 export async function createTestRig(
-  options: { position?: CurrentPosition | null; grant?: readonly PermissionKind[] } = {},
+  options: {
+    position?: CurrentPosition | null;
+    grant?: readonly PermissionKind[];
+    onboardingDone?: boolean;
+  } = {},
 ): Promise<TestRig> {
   const store = new InMemoryKeyValueStore();
   const clock = new FakeClock();
@@ -83,8 +87,8 @@ export async function createTestRig(
   const permissions = services.permissions as FakePermissionsGateway;
   for (const kind of options.grant ?? LOCATION_AND_ALARMS)
     permissions.statuses.set(kind, 'granted');
-  const preferences = new PreferencesRepository(store);
-  preferences.setOnboardingDone();
+  const { preferences } = services;
+  if (options.onboardingDone !== false) preferences.setOnboardingDone();
   return {
     services,
     store,
@@ -106,13 +110,21 @@ const metrics = {
   insets: { top: 47, left: 0, right: 0, bottom: 34 },
 };
 
-export function RigProviders({ rig, children }: { rig: TestRig; children: ReactNode }) {
+export function RigProviders({
+  rig,
+  restore,
+  children,
+}: {
+  rig: TestRig;
+  restore?: RestoreStatus;
+  children: ReactNode;
+}) {
   return (
     <SafeAreaProvider initialMetrics={metrics}>
       <ThemeProvider scheme="dark">
-        <PreferencesProvider preferences={rig.preferences}>
-          <StaticServicesProvider services={rig.services}>{children}</StaticServicesProvider>
-        </PreferencesProvider>
+        <StaticServicesProvider services={rig.services} {...(restore ? { restore } : {})}>
+          {children}
+        </StaticServicesProvider>
       </ThemeProvider>
     </SafeAreaProvider>
   );
@@ -131,8 +143,12 @@ export function renderWithRig(
   });
 }
 
-export function rigWrapper(rig: TestRig) {
+export function rigWrapper(rig: TestRig, restore?: RestoreStatus) {
   return function Wrapper({ children }: { children: ReactNode }) {
-    return <RigProviders rig={rig}>{children}</RigProviders>;
+    return (
+      <RigProviders rig={rig} {...(restore ? { restore } : {})}>
+        {children}
+      </RigProviders>
+    );
   };
 }

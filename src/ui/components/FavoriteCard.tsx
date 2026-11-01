@@ -19,6 +19,8 @@ export interface FavoriteCardProps {
   readonly favorite: FavoriteCardModel;
   /** Lance le trajet. */
   readonly onPress: (id: string) => void;
+  /** Un lancement est déjà en cours : la carte est inactive. */
+  readonly disabled?: boolean | undefined;
   /** Modifier, supprimer, réordonner. */
   readonly onLongPress?: ((id: string) => void) | undefined;
 }
@@ -30,12 +32,18 @@ export function favoriteAccessibilityLabel(f: FavoriteCardModel): string {
 }
 
 /** Carte entière tactile (≥ 88 pt) : un appui lance le trajet. */
-export function FavoriteCard({ favorite, onPress, onLongPress }: FavoriteCardProps) {
+export function FavoriteCard({
+  favorite,
+  onPress,
+  onLongPress,
+  disabled = false,
+}: FavoriteCardProps) {
   const theme = useTheme();
   const { colors, spacing } = theme;
   const stacked = theme.largeText;
 
   const launch = () => {
+    if (disabled) return;
     lightHaptic();
     onPress(favorite.id);
   };
@@ -57,6 +65,8 @@ export function FavoriteCard({ favorite, onPress, onLongPress }: FavoriteCardPro
       }
       accessibilityActions={actions}
       onAccessibilityAction={onAccessibilityAction}
+      disabled={disabled}
+      accessibilityState={{ disabled, busy: disabled }}
       onPress={launch}
       onLongPress={onLongPress ? () => onLongPress(favorite.id) : undefined}
       style={({ pressed }) => ({

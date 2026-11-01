@@ -20,7 +20,7 @@ function props(overrides: Partial<TripInProgressScreenProps> = {}): TripInProgre
     headsign: 'La Défense',
     stopsBeforeWake: 3,
     stops,
-    safetyNetTime: '8 h 42',
+    safetyNetLabel: '8 h 42',
     signal: { quality: 'approximate', label: 'approximatif (réseau)' },
     onStop: jest.fn(),
     ...overrides,
@@ -75,7 +75,36 @@ describe('TripInProgressScreen', () => {
   });
 });
 
-describe('TripInProgressScreen issues', () => {
+describe('TripInProgressScreen issues and notices', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('shows only the latest issue, counts the others and announces new ones', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    announce.mockClear();
+    const first = { id: 'a', title: 'Localisation perdue', message: 'Le réveil reste actif.' };
+    const second = { id: 'b', title: 'Incident technique', message: 'Le réveil reste actif.' };
+    const view = await renderWithTheme(<TripInProgressScreen {...props({ issues: [first] })} />);
+    expect(announce).not.toHaveBeenCalled();
+    await view.rerender(<TripInProgressScreen {...props({ issues: [first, second] })} />);
+    expect(announce).toHaveBeenCalledWith('Incident technique. Le réveil reste actif.');
+    expect(screen.getByText('Incident technique')).toBeOnTheScreen();
+    expect(screen.queryByText('Localisation perdue')).not.toBeOnTheScreen();
+    expect(screen.getByText('+1 autre incident (détail dans le journal)')).toBeOnTheScreen();
+  });
+
+  it('shows the start notice during the undo window', async () => {
+    await renderWithTheme(
+      <TripInProgressScreen
+        {...props({
+          undoVisible: true,
+          onUndo: jest.fn(),
+          startNotice: 'Économie de batterie active',
+        })}
+      />,
+    );
+    expect(screen.getByText('À savoir : Économie de batterie active')).toBeOnTheScreen();
+  });
+
   it('shows each trip issue as a warning banner', async () => {
     await renderWithTheme(
       <TripInProgressScreen

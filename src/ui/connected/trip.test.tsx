@@ -135,7 +135,7 @@ describe('active trip and alarm, connected', () => {
     expect(vm.props.stops[0]).toMatchObject({ name: 'Nation', state: 'current', role: 'origin' });
     expect(vm.props.stops.at(-2)).toMatchObject({ name: 'Esplanade de la Défense', role: 'wake' });
     expect(vm.props.signal).toEqual({ quality: 'none', label: 'aucune position pour l’instant' });
-    expect(vm.props.safetyNetTime).toMatch(/^\d\d:\d\d$/);
+    expect(vm.props.safetyNetLabel).toMatch(/^\d\d:\d\d$/);
     expect(vm.props.undoVisible).toBe(true);
     expect(vm.props.simulated).toBe(false);
   });
@@ -196,6 +196,33 @@ describe('active trip and alarm, connected', () => {
   });
 });
 
+describe('alarm that cannot play', () => {
+  let rig: TestRig;
+  afterEach(() => rig.dispose());
+
+  it('keeps the alarm screen and says when the safety net will ring', async () => {
+    rig = await createTestRig();
+    rig.player.play = async () => {
+      throw new Error('session audio refusée');
+    };
+    await startTrip(rig);
+    await act(async () => {
+      rig.device.fixes.emit({
+        position: { lat: 48.88814, lon: 2.24979 },
+        accuracyMeters: 20,
+        timestamp: rig.clock.now(),
+        source: 'gps',
+      });
+      await rig.services.trip.settled();
+    });
+    await renderWithRig(<AlarmHarness />, rig);
+    expect(rig.services.trip.getState()).toMatchObject({ phase: 'alarming', playbackFailed: true });
+    expect(
+      screen.getByText(/^L'alarme n'a pas pu jouer : l'alarme de secours sonnera à \d\d:\d\d\.$/),
+    ).toBeOnTheScreen();
+  });
+});
+
 describe('global trip navigation', () => {
   let rig: TestRig;
   afterEach(() => rig.dispose());
@@ -204,14 +231,13 @@ describe('global trip navigation', () => {
     return { showTrip: jest.fn(), showAlarm: jest.fn(), showHome: jest.fn() };
   }
 
-  it('follows riding, alarming and acknowledgement', async () => {
+  it('leaves a local start to its caller, then follows the alarm and the wake-up', async () => {
     rig = await createTestRig();
     const nav = navigation();
     await renderHook(() => useTripNavigation(nav, true), { wrapper: rigWrapper(rig) });
-    expect(nav.showTrip).not.toHaveBeenCalled();
 
     await act(() => startTrip(rig));
-    expect(nav.showTrip).toHaveBeenCalledTimes(1);
+    expect(nav.showTrip).not.toHaveBeenCalled();
 
     await act(async () => {
       rig.device.nativeAlarms.emit({ source: 'geofence', at: rig.clock.now() });
@@ -233,19 +259,52 @@ describe('global trip navigation', () => {
     rig = await createTestRig();
     await startTrip(rig);
     const nav = navigation();
-    await renderHook(() => useTripNavigation(nav, true), { wrapper: rigWrapper(rig) });
+    await renderHook(() => useTripNavigation(nav, true), {
+      wrapper: rigWrapper(rig, { status: 'done', restored: true }),
+    });
     expect(nav.showTrip).toHaveBeenCalledTimes(1);
   });
 
-  it('waits for the navigation to be ready', async () => {
+  it('waits for the navigation to be ready, then shows the restored trip once', async () => {
     rig = await createTestRig();
     await startTrip(rig);
     const nav = navigation();
-    await renderHook(() => useTripNavigation(nav, false), { wrapper: rigWrapper(rig) });
+    const { rerender } = await renderHook(
+      ({ ready }: { ready: boolean }) => useTripNavigation(nav, ready),
+      {
+        initialProps: { ready: false },
+        wrapper: rigWrapper(rig, { status: 'done', restored: true }),
+      },
+    );
+    expect(nav.showTrip).not.toHaveBeenCalled();
+    await rerender({ ready: true });
+    expect(nav.showTrip).toHaveBeenCalledTimes(1);
+    await rerender({ ready: true });
+    expect(nav.showTrip).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a restored alarm once the navigation is ready', async () => {
+    rig = await createTestRig();
+    await startTrip(rig);
+    await act(async () => {
+      rig.device.nativeAlarms.emit({ source: 'geofence', at: rig.clock.now() });
+      await rig.services.trip.settled();
+    });
+    const nav = navigation();
+    const { rerender } = await renderHook(
+      ({ ready }: { ready: boolean }) => useTripNavigation(nav, ready),
+      {
+        initialProps: { ready: false },
+        wrapper: rigWrapper(rig, { status: 'done', restored: true }),
+      },
+    );
+    expect(nav.showAlarm).not.toHaveBeenCalled();
+    await rerender({ ready: true });
+    expect(nav.showAlarm).toHaveBeenCalledTimes(1);
     expect(nav.showTrip).not.toHaveBeenCalled();
   });
 
-  it('goes home after a cancel', async () => {
+  it('goes home after a cancel, but not after a failed start', async () => {
     rig = await createTestRig();
     const nav = navigation();
     await renderHook(() => useTripNavigation(nav, true), { wrapper: rigWrapper(rig) });
@@ -253,5 +312,22 @@ describe('global trip navigation', () => {
     await act(() => rig.services.trip.cancel());
     await waitFor(() => expect(nav.showHome).toHaveBeenCalledTimes(1));
     expect(rig.services.trip.getState().phase).toBe('idle');
+
+    rig.device.start = async () => {
+      throw new Error('GPS indisponible');
+    };
+    await act(async () => {
+      await rig.services.trip.start(
+        {
+          lineId: METRO_1,
+          destinationId: STATIONS.laDefense,
+          origin: { kind: 'station', stationId: STATIONS.nation },
+          wakeStopsBefore: 1,
+        },
+        rig.services.settings.loadAlarmSettings(),
+      );
+    });
+    expect(rig.services.trip.getState().phase).toBe('idle');
+    expect(nav.showHome).toHaveBeenCalledTimes(1);
   });
 });

@@ -4,12 +4,14 @@ import { Alert } from 'react-native';
 
 import { usePreferences } from '@/state';
 import { useHomeViewModel } from '@/ui/connected/useHomeViewModel';
+import { showTripScreen } from '@/ui/navigation';
 import { HomeScreen } from '@/ui/screens/HomeScreen';
 import { PreflightSheet } from '@/ui/screens/PreflightSheet';
 
 function Home() {
   const { launcher, refreshPermissions, removeFavorite, favoriteName, ...vm } = useHomeViewModel({
     onOpenAlarmSettings: () => router.push('/settings/alarm'),
+    onTripStarted: ({ notice }) => showTripScreen(notice),
   });
 
   useFocusEffect(
@@ -30,7 +32,6 @@ function Home() {
         }
         onNewTrip={() => router.push('/trip/line')}
         onOpenSettings={() => router.push('/settings')}
-        onFixPermission={() => router.push('/onboarding')}
       />
       <PreflightSheet {...launcher.sheet} />
     </>

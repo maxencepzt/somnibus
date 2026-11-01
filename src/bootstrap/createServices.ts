@@ -38,6 +38,7 @@ import {
   type TransitNetwork,
   type TripJournalRepository,
 } from '@/domain';
+import { PreferencesRepository } from '@/state/PreferencesRepository';
 
 /** Tout ce dont l'interface a besoin, construit une seule fois au démarrage. */
 export interface Services {
@@ -47,6 +48,8 @@ export interface Services {
   readonly favorites: FavoritesRepository;
   readonly settings: SettingsRepository;
   readonly journal: TripJournalRepository;
+  /** Préférences de l'interface (premier lancement…), sur le même stockage. */
+  readonly preferences: PreferencesRepository;
   readonly permissions: PermissionsGateway;
   readonly deviceInfo: DeviceInfoProvider;
   readonly audio: AudioRouteMonitor;
@@ -112,6 +115,7 @@ export async function createServices(config: ServicesConfig): Promise<Services> 
     favorites: new KvFavoritesRepository(config.store),
     settings: new KvSettingsRepository(config.store, DEFAULT_ALARM_SETTINGS),
     journal,
+    preferences: new PreferencesRepository(config.store),
     permissions: ports.permissions,
     deviceInfo: ports.deviceInfo,
     audio: ports.audioRoutes,

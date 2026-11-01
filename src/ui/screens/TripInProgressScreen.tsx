@@ -26,14 +26,16 @@ export interface TripInProgressScreenProps {
   /** Arrêts restants avant l'arrêt de réveil. */
   readonly stopsBeforeWake: number;
   readonly stops: readonly TimelineStop[];
-  /** Heure de l'alarme de secours, déjà formatée (« 8 h 42 »), ou null si non programmée. */
-  readonly safetyNetTime: string | null;
+  /** État de l'alarme de secours, déjà formulé : « 08:42 », « non programmée », « 08:42 (non confirmée) ». */
+  readonly safetyNetLabel: string;
   /** Qualité du signal, dite en texte : « bon (GPS) », « approximatif (réseau) », « aucun ». */
   readonly signal: { readonly quality: SignalQuality; readonly label: string };
   /** Bandeau « Annuler » des premières secondes (parcours P1). */
   readonly undoVisible?: boolean | undefined;
   readonly onUndo?: (() => void) | undefined;
-  /** Incidents du trajet, du plus ancien au plus récent. */
+  /** Avertissements d'information du départ, montrés pendant le délai d'annulation. */
+  readonly startNotice?: string | null | undefined;
+  /** Incidents du trajet, du plus ancien au plus récent (seul le dernier est affiché). */
   readonly issues?: readonly TripIssueView[] | undefined;
   /** Positions fictives (banc d'essai) : signalé en haut de l'écran. */
   readonly simulated?: boolean | undefined;
@@ -51,18 +53,22 @@ export function TripInProgressScreen({
   headsign,
   stopsBeforeWake,
   stops,
-  safetyNetTime,
+  safetyNetLabel,
   signal,
   undoVisible = false,
   onUndo,
   simulated = false,
   issues = [],
+  startNotice,
   onStop,
 }: TripInProgressScreenProps) {
   const theme = useTheme();
   const { spacing } = theme;
   const spoken = stopsBeforeWakeLabel(stopsBeforeWake);
   const previous = useRef(stopsBeforeWake);
+  const issueCount = useRef(issues.length);
+  const latestIssue = issues[issues.length - 1];
+  const otherIssues = issues.length - 1;
 
   // Annonce chaque gare franchie, pas l'affichage initial.
   useEffect(() => {
@@ -72,16 +78,20 @@ export function TripInProgressScreen({
     }
   }, [stopsBeforeWake, spoken]);
 
+  // Annonce chaque nouvel incident.
+  useEffect(() => {
+    if (issues.length > issueCount.current && latestIssue !== undefined) {
+      AccessibilityInfo.announceForAccessibility(`${latestIssue.title}. ${latestIssue.message}`);
+    }
+    issueCount.current = issues.length;
+  }, [issues.length, latestIssue]);
+
   return (
     <Screen
       title={`vers ${headsign}`}
       titleAccessory={<LineBadge line={line} size="md" />}
       footer={<HoldToConfirmButton label="Arrêter le trajet" onConfirm={onStop} />}
     >
-      {issues.map((issue) => (
-        <Banner key={issue.id} title={issue.title} message={issue.message} />
-      ))}
-
       {simulated ? (
         <Banner
           tone="info"
@@ -98,6 +108,10 @@ export function TripInProgressScreen({
           actionHint="Annule le trajet tout de suite."
           onAction={onUndo}
         />
+      ) : null}
+
+      {undoVisible && startNotice !== undefined && startNotice !== null ? (
+        <Text variant="caption" color="textMuted">{`À savoir : ${startNotice}`}</Text>
       ) : null}
 
       <View
@@ -122,14 +136,21 @@ export function TripInProgressScreen({
         )}
       </View>
 
+      {latestIssue !== undefined ? (
+        <View style={{ gap: spacing.xxs }}>
+          <Banner title={latestIssue.title} message={latestIssue.message} />
+          {otherIssues > 0 ? (
+            <Text variant="caption" color="textMuted">
+              {`+${otherIssues} ${otherIssues > 1 ? 'autres incidents' : 'autre incident'} (détail dans le journal)`}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+
       <StopTimeline stops={stops} />
 
       <View style={{ gap: spacing.xxs }}>
-        <Text color="textMuted">
-          {safetyNetTime !== null
-            ? `Alarme de secours : ${safetyNetTime}`
-            : 'Alarme de secours : non programmée'}
-        </Text>
+        <Text color="textMuted">{`Alarme de secours : ${safetyNetLabel}`}</Text>
         <Text color={signal.quality === 'none' ? 'danger' : 'textMuted'}>
           {`Signal : ${signal.label}`}
         </Text>
