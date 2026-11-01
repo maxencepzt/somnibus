@@ -21,6 +21,7 @@ module.exports = {
       ...common,
       displayName: 'ui',
       preset: 'jest-expo/ios',
+      resolver: 'react-native-reanimated/jest/resolver',
       testMatch: [
         '<rootDir>/src/ui/**/*.test.ts?(x)',
         '<rootDir>/src/app/**/*.test.ts?(x)',
