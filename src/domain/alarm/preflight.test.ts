@@ -50,6 +50,10 @@ describe('preflightChecks', () => {
     ).toEqual([]);
   });
 
+  it('ignores the media volume when the sound uses the system alarm output', () => {
+    expect(codes(settings({ headphonesOnly: false }), SPEAKER, 0.05, ALL_GRANTED)).toEqual([]);
+  });
+
   it('ignores the media volume when no sound will play', () => {
     expect(codes(settings({ output: 'vibration' }), HEADPHONES, 0, ALL_GRANTED)).toEqual([]);
     expect(codes(DEFAULT_ALARM_SETTINGS, SPEAKER, 0, ALL_GRANTED)).toEqual(['NO_HEADPHONES']);
@@ -128,6 +132,33 @@ describe('preflightChecks', () => {
     });
     expect(warnings.map((w) => w.severity)).toEqual(['blocking', 'warning', 'warning', 'info']);
     expect(requiresConfirmation(warnings)).toBe(true);
+  });
+
+  it('merges a missing background location and a missing safety net into one warning', () => {
+    expect(
+      preflightChecks(DEFAULT_ALARM_SETTINGS, HEADPHONES, 0.6, {
+        ...ALL_GRANTED,
+        locationAlways: 'denied',
+        exactAlarm: 'denied',
+      }),
+    ).toEqual([
+      { code: 'NO_BACKGROUND_PROTECTION', severity: 'warning', permission: 'exactAlarm' },
+    ]);
+  });
+
+  it('informs about permissions never asked for', () => {
+    expect(
+      preflightChecks(DEFAULT_ALARM_SETTINGS, HEADPHONES, 0.6, {
+        ...ALL_GRANTED,
+        notifications: 'notDetermined',
+        alarms: 'notDetermined',
+        exactAlarm: 'notDetermined',
+      }),
+    ).toEqual([
+      { code: 'NOTIFICATIONS_NOT_REQUESTED', severity: 'info' },
+      { code: 'SAFETY_NET_NOT_REQUESTED', severity: 'info', permission: 'alarms' },
+      { code: 'SAFETY_NET_NOT_REQUESTED', severity: 'info', permission: 'exactAlarm' },
+    ]);
   });
 
   it('stays silent about permissions it was not told about', () => {

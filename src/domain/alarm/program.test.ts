@@ -73,6 +73,12 @@ describe('buildAlarmProgram', () => {
     expect(program.body).toBe('Dans 1 arrêt');
   });
 
+  it('vibrates from the first step when the sound only goes to the headphones', () => {
+    const program = buildAlarmProgram(settings({ output: 'sound' }), HEADPHONES, context);
+    expect(program.steps[0]?.sound?.route).toBe('headphones');
+    expect(program.steps[0]?.vibration).not.toBeNull();
+  });
+
   it('falls back to vibration only when headphones are required but absent', () => {
     const program = buildAlarmProgram(DEFAULT_ALARM_SETTINGS, SPEAKER, context);
     expect(program.steps.every((s) => s.sound === null)).toBe(true);
@@ -89,8 +95,12 @@ describe('buildAlarmProgram', () => {
     expect(program.steps.map((s) => s.sound?.route)).toEqual(['any', 'any', 'any']);
   });
 
-  it('adds vibration only from the first escalation when sound only was chosen', () => {
-    const program = buildAlarmProgram(settings({ output: 'sound' }), HEADPHONES, context);
+  it('adds vibration only from the first escalation when sound only was chosen on any output', () => {
+    const program = buildAlarmProgram(
+      settings({ output: 'sound', headphonesOnly: false }),
+      HEADPHONES,
+      context,
+    );
     expect(program.steps[0]?.vibration).toBeNull();
     expect(program.steps[0]?.sound).not.toBeNull();
     expect(program.steps[1]?.vibration?.intensity).toBe(1);

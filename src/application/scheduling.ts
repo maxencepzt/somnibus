@@ -15,3 +15,16 @@ export const intervalTicker: Ticker = {
     return () => clearInterval(handle);
   },
 };
+
+/** Minuterie ponctuelle, injectée pour être pilotée en test. */
+export interface Timer {
+  after(ms: DurationMs, callback: () => void): Unsubscribe;
+}
+
+/** Minuterie réelle basée sur setTimeout. */
+export const timeoutTimer: Timer = {
+  after(ms, callback) {
+    const handle = setTimeout(callback, ms);
+    return () => clearTimeout(handle);
+  },
+};

@@ -1,5 +1,6 @@
 import type { AlarmProgram, AlarmSettings, AudioRoute } from '@/domain/alarm/types';
 import type { Favorite } from '@/domain/favorites/types';
+import type { JournalEntry, JournalTrip } from '@/domain/journal/types';
 import type {
   AlarmPlayer,
   AlarmPlayerEvent,
@@ -19,6 +20,7 @@ import type {
   SettingsRepository,
   TrackingError,
   TrackingSession,
+  TripJournalRepository,
   TripStatusPresenter,
   TripTracker,
 } from '@/domain/ports';
@@ -210,5 +212,26 @@ export class InMemorySettingsRepository implements SettingsRepository {
   }
   saveAlarmSettings(settings: AlarmSettings): void {
     this.settings = settings;
+  }
+}
+
+export class InMemoryTripJournalRepository implements TripJournalRepository {
+  private trips: JournalTrip[] = [];
+  startTrip(id: string, at: EpochMs): void {
+    this.trips = [...this.trips.filter((t) => t.id !== id), { id, startedAt: at, entries: [] }];
+  }
+  append(tripId: string, entry: JournalEntry): void {
+    this.trips = this.trips.map((t) =>
+      t.id === tripId ? { ...t, entries: [...t.entries, entry] } : t,
+    );
+  }
+  list(): readonly JournalTrip[] {
+    return this.trips;
+  }
+  export(tripId: string): string {
+    return JSON.stringify(this.trips.find((t) => t.id === tripId) ?? null);
+  }
+  clear(): void {
+    this.trips = [];
   }
 }

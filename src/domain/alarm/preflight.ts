@@ -11,7 +11,7 @@ export type PreflightSeverity = 'blocking' | 'warning' | 'info';
 export type PreflightWarning =
   /** Mode écouteurs seulement sans écouteurs : l'alarme ne fera que vibrer. */
   | { readonly code: 'NO_HEADPHONES'; readonly severity: 'warning'; readonly fallback: 'vibration' }
-  /** Volume média trop bas pour entendre le son. */
+  /** Volume média trop bas pour entendre le son dans les écouteurs (le son « alarme » ne dépend pas du volume média). */
   | { readonly code: 'LOW_MEDIA_VOLUME'; readonly severity: 'warning'; readonly volume: number }
   /** Localisation refusée : aucun déclenchement par position possible. */
   | { readonly code: 'LOCATION_DENIED'; readonly severity: 'blocking' }
@@ -29,6 +29,23 @@ export type PreflightWarning =
   | { readonly code: 'FULL_SCREEN_ALARM_DENIED'; readonly severity: 'warning' }
   /** Pas de localisation « Toujours » : pas de géorepérage si l'app est tuée. */
   | { readonly code: 'BACKGROUND_LOCATION_DENIED'; readonly severity: 'info' }
+  /**
+   * Ni localisation « Toujours » ni alarme système : si le système tue l'app,
+   * plus rien ne peut sonner. Remplace BACKGROUND_LOCATION_DENIED et SAFETY_NET_UNAVAILABLE.
+   */
+  | {
+      readonly code: 'NO_BACKGROUND_PROTECTION';
+      readonly severity: 'warning';
+      readonly permission: 'alarms' | 'exactAlarm';
+    }
+  /** Notifications jamais demandées : à demander avant de partir. */
+  | { readonly code: 'NOTIFICATIONS_NOT_REQUESTED'; readonly severity: 'info' }
+  /** Alarme système jamais demandée : à demander pour activer le filet. */
+  | {
+      readonly code: 'SAFETY_NET_NOT_REQUESTED';
+      readonly severity: 'info';
+      readonly permission: 'alarms' | 'exactAlarm';
+    }
   /** Optimisation de batterie active : le système peut tuer le suivi. */
   | { readonly code: 'BATTERY_OPTIMIZED'; readonly severity: 'info' };
 
@@ -55,6 +72,10 @@ export function preflightChecks(
   const warnings: PreflightWarning[] = [];
   const wantsSound = settings.output !== 'vibration';
   const soundPlays = wantsSound && (!settings.headphonesOnly || route.headphones);
+  const headphonesSound = soundPlays && settings.headphonesOnly;
+  const SAFETY_NET_PERMISSIONS = ['alarms', 'exactAlarm'] as const;
+  const deniedNet = SAFETY_NET_PERMISSIONS.find((p) => permissions[p] === 'denied');
+  const noAlways = permissions.locationAlways === 'denied';
 
   if (permissions.locationForeground === 'denied') {
     warnings.push({ code: 'LOCATION_DENIED', severity: 'blocking' });
@@ -64,22 +85,31 @@ export function preflightChecks(
   if (wantsSound && !soundPlays) {
     warnings.push({ code: 'NO_HEADPHONES', severity: 'warning', fallback: 'vibration' });
   }
-  if (soundPlays && Number.isFinite(mediaVolume) && mediaVolume < LOW_MEDIA_VOLUME_THRESHOLD) {
+  if (headphonesSound && Number.isFinite(mediaVolume) && mediaVolume < LOW_MEDIA_VOLUME_THRESHOLD) {
     warnings.push({ code: 'LOW_MEDIA_VOLUME', severity: 'warning', volume: mediaVolume });
   }
   if (permissions.notifications === 'denied') {
     warnings.push({ code: 'NOTIFICATIONS_DENIED', severity: 'warning' });
+  } else if (permissions.notifications === 'notDetermined') {
+    warnings.push({ code: 'NOTIFICATIONS_NOT_REQUESTED', severity: 'info' });
   }
-  for (const permission of ['alarms', 'exactAlarm'] as const) {
-    if (permissions[permission] === 'denied') {
-      warnings.push({ code: 'SAFETY_NET_UNAVAILABLE', severity: 'warning', permission });
+  if (deniedNet !== undefined && noAlways) {
+    warnings.push({ code: 'NO_BACKGROUND_PROTECTION', severity: 'warning', permission: deniedNet });
+  } else {
+    for (const permission of SAFETY_NET_PERMISSIONS) {
+      if (permissions[permission] === 'denied') {
+        warnings.push({ code: 'SAFETY_NET_UNAVAILABLE', severity: 'warning', permission });
+      }
+    }
+    if (noAlways) warnings.push({ code: 'BACKGROUND_LOCATION_DENIED', severity: 'info' });
+  }
+  for (const permission of SAFETY_NET_PERMISSIONS) {
+    if (permissions[permission] === 'notDetermined') {
+      warnings.push({ code: 'SAFETY_NET_NOT_REQUESTED', severity: 'info', permission });
     }
   }
   if (permissions.fullScreenIntent === 'denied') {
     warnings.push({ code: 'FULL_SCREEN_ALARM_DENIED', severity: 'warning' });
-  }
-  if (permissions.locationAlways === 'denied') {
-    warnings.push({ code: 'BACKGROUND_LOCATION_DENIED', severity: 'info' });
   }
   if (permissions.batteryOptimization === 'denied') {
     warnings.push({ code: 'BATTERY_OPTIMIZED', severity: 'info' });

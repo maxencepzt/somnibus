@@ -10,6 +10,14 @@ export const SAFETY_NET_MAX_MARGIN_MS: DurationMs = 240_000;
 /** Le filet sonne au plus tard ce délai avant l'arrivée estimée à destination. */
 export const SAFETY_NET_LEAD_BEFORE_ARRIVAL_MS: DurationMs = 30_000;
 
+/**
+ * Le filet natif (AlarmKit / AlarmManager) est programmé ce délai après l'échéance JS :
+ * quand JS est vivant, son filet sonne en premier (tic toutes les 5 s) et annule le natif.
+ */
+export const NATIVE_SAFETY_NET_DELAY_MS: DurationMs = 15_000;
+/** Le filet natif sonne au plus tard ce délai avant l'arrivée estimée à destination. */
+export const NATIVE_SAFETY_NET_ARRIVAL_MARGIN_MS: DurationMs = 15_000;
+
 export interface SafetyNetInput {
   readonly now: EpochMs;
   /** Arrivée estimée à l'arrêt de réveil. */
@@ -31,19 +39,48 @@ export function computeSafetyNetAt({ now, wakeAt, arrivalAt }: SafetyNetInput): 
   return Math.round(Math.max(now, wakeAt, Math.min(wakeAt + margin, latest)));
 }
 
+/** Échéance du filet natif : après celle de JS, mais jamais après l'arrivée estimée moins une marge. */
+export function nativeSafetyNetAt(safetyNetAt: EpochMs, arrivalAt: EpochMs): EpochMs {
+  return Math.max(
+    safetyNetAt,
+    Math.min(
+      safetyNetAt + NATIVE_SAFETY_NET_DELAY_MS,
+      arrivalAt - NATIVE_SAFETY_NET_ARRIVAL_MARGIN_MS,
+    ),
+  );
+}
+
+/** Temps estimé depuis l'origine (s) à une position fractionnaire le long des arrêts. */
+export function secondsAtPosition(plan: TripPlan, position: number): number {
+  const last = plan.stops.length - 1;
+  const p = Math.min(Math.max(0, Number.isFinite(position) ? position : 0), last);
+  const i = Math.floor(p);
+  const here = (plan.stops[i] as PlannedStop).secondsFromOrigin;
+  const next = plan.stops[i + 1]?.secondsFromOrigin ?? here;
+  return here + (p - i) * (next - here);
+}
+
+export interface TripEstimate {
+  readonly wakeAt: EpochMs;
+  readonly arrivalAt: EpochMs;
+  readonly safetyNetAt: EpochMs;
+}
+
 /**
- * Échéance du filet recalculée quand la progression avance : on suppose la station
- * `reachedIndex` atteinte à `now`, et on reprend les temps estimés à partir d'elle.
+ * Estimations recalculées quand la progression avance : on suppose la position
+ * fractionnaire `position` (2.4 = entre la 3e et la 4e station) atteinte à `now`.
  * Corrige l'attente sur le quai et les retards accumulés depuis la planification.
  */
-export function recomputeSafetyNetAt(plan: TripPlan, reachedIndex: number, now: EpochMs): EpochMs {
-  const last = plan.stops.length - 1;
-  const reached = Math.min(Math.max(0, reachedIndex), last);
-  const secondsAt = (index: number) => (plan.stops[index] as PlannedStop).secondsFromOrigin;
-  const base = secondsAt(reached);
-  return computeSafetyNetAt({
-    now,
-    wakeAt: now + Math.max(0, secondsAt(plan.wakeIndex) - base) * 1_000,
-    arrivalAt: now + (secondsAt(last) - base) * 1_000,
-  });
+export function estimateFrom(plan: TripPlan, position: number, now: EpochMs): TripEstimate {
+  const base = secondsAtPosition(plan, position);
+  const wakeSeconds = (plan.stops[plan.wakeIndex] as PlannedStop).secondsFromOrigin;
+  const arrivalSeconds = (plan.stops[plan.stops.length - 1] as PlannedStop).secondsFromOrigin;
+  const wakeAt = Math.round(now + Math.max(0, wakeSeconds - base) * 1_000);
+  const arrivalAt = Math.round(now + Math.max(0, arrivalSeconds - base) * 1_000);
+  return { wakeAt, arrivalAt, safetyNetAt: computeSafetyNetAt({ now, wakeAt, arrivalAt }) };
+}
+
+/** Échéance du filet recalculée à partir d'une position fractionnaire (voir `estimateFrom`). */
+export function recomputeSafetyNetAt(plan: TripPlan, position: number, now: EpochMs): EpochMs {
+  return estimateFrom(plan, position, now).safetyNetAt;
 }

@@ -169,6 +169,14 @@ describe('reorderFavorites', () => {
     ]);
   });
 
+  it('counts a repeated id only once, at its first place', () => {
+    expect(reorderFavorites(list, ['b', 'a', 'b', 'c']).map((f) => [f.id, f.order])).toEqual([
+      ['b', 0],
+      ['a', 1],
+      ['c', 2],
+    ]);
+  });
+
   it('keeps unlisted favorites after the listed ones and ignores unknown ids', () => {
     expect(reorderFavorites(list, ['zzz', 'b']).map((f) => [f.id, f.order])).toEqual([
       ['b', 0],

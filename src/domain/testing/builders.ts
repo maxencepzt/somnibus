@@ -177,3 +177,35 @@ export const fix = (
 
 export const HEADPHONES: AudioRoute = { headphones: true, kind: 'bluetooth' };
 export const NO_HEADPHONES: AudioRoute = { headphones: false, kind: 'none' };
+
+/**
+ * Desserte en lasso x → a → b → c → a → y (le tracé repasse par a).
+ * Trajet x → y, réveil au second passage à a (index 4).
+ */
+export const lassoPlan = (now: EpochMs = T0): TripPlan => {
+  const stations = [
+    station('x', at(0)),
+    station('a', at(1_000)),
+    station('b', at(2_000)),
+    station('c', at(1_500, 1_000)),
+    station('y', at(1_000, -1_000)),
+  ];
+  const net = network(stations, [
+    line({
+      id: 'L',
+      patterns: [pattern({ id: 'lasso', stationIds: ['x', 'a', 'b', 'c', 'a', 'y'] })],
+    }),
+  ]);
+  const result = planTrip(
+    net,
+    {
+      lineId: 'L',
+      origin: { kind: 'station', stationId: 'x' },
+      destinationId: 'y',
+      wakeStopsBefore: 1,
+    },
+    now,
+  );
+  if (!result.ok) throw new Error(`Plan de test invalide : ${result.error.code}`);
+  return result.value;
+};
