@@ -34,10 +34,13 @@ module.exports = {
   ],
   collectCoverageFrom: [
     'src/domain/**/*.ts',
-    '!src/domain/**/index.ts',
-    '!src/domain/**/*.test.ts',
+    'src/application/**/*.ts',
+    '!src/**/index.ts',
+    '!src/**/*.test.ts',
+    '!src/domain/testing/**',
   ],
   coverageThreshold: {
     './src/domain/': { branches: 90, functions: 95, lines: 95, statements: 95 },
+    './src/application/': { branches: 85, functions: 90, lines: 90, statements: 90 },
   },
 };

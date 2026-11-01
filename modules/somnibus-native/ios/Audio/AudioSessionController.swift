@@ -3,33 +3,65 @@ import Foundation
 
 /// Gestion partagée de l'`AVAudioSession` de l'app, avec comptage des utilisateurs.
 ///
-/// - Catégorie `.playback` : le son sort même commutateur silencieux activé et continue
-///   écran verrouillé (avec `UIBackgroundModes: audio`).
-/// - Non mixable pendant une alarme (la musique de l'utilisateur est interrompue : c'est un
-///   signal de réveil de plus et rien ne masque l'alarme), mixable pour le simple maintien en
-///   vie du banc d'essai.
-/// - Libérée avec `.notifyOthersOnDeactivation` pour que la musique reprenne.
+/// Deux usages :
+/// - `.keepAlive` (trajet, banc d'essai) : `.playback` + `.mixWithOthers`. Activée au premier
+///   plan au démarrage du trajet et gardée active par une boucle de silence : une app en
+///   arrière-plan ne peut pas activer une session qui interrompt les autres
+///   (`cannotInterruptOthers`), mais elle peut reconfigurer une session déjà active.
+/// - `.alarm` (alarme, aperçu) : d'abord `.playback` non mixable (la musique de l'utilisateur
+///   s'arrête, rien ne masque l'alarme). Si iOS refuse (une autre app joue, app en
+///   arrière-plan), repli sur `.mixWithOthers + .duckOthers` : la musique baisse et l'alarme
+///   joue par-dessus. Le mode obtenu est renvoyé et journalisé, jamais ignoré.
 ///
-/// Thread-safe (verrou) : appelée depuis la file principale et depuis le gestionnaire de
-/// changement de route (thread quelconque).
+/// Thread-safe (verrou) : appelée depuis la file principale et depuis les gestionnaires de
+/// notifications audio (thread quelconque).
 final class AudioSessionController: @unchecked Sendable {
+  enum Usage {
+    case keepAlive
+    case alarm
+  }
+
+  enum Mode: String {
+    case inactive
+    case mixable
+    case exclusive
+    case ducking
+  }
+
   static let shared = AudioSessionController()
 
   private let lock = NSLock()
-  /// Propriétaire → accepte le mixage avec les autres apps.
-  private var owners: [String: Bool] = [:]
+  private var owners: [String: Usage] = [:]
+  private var mode = Mode.inactive
 
-  var isActive: Bool {
+  var currentMode: Mode {
     lock.lock()
     defer { lock.unlock() }
-    return !owners.isEmpty
+    return mode
   }
 
-  func acquire(_ owner: String, mixable: Bool) throws {
+  /// Ajoute (ou met à jour) un utilisateur et réapplique la configuration.
+  /// Renvoie le mode obtenu ; lève une erreur si aucune configuration n'a pu être activée.
+  @discardableResult
+  func acquire(_ owner: String, usage: Usage) throws -> Mode {
     lock.lock()
     defer { lock.unlock() }
-    owners[owner] = mixable
-    try applyLocked()
+    let previous = owners[owner]
+    owners[owner] = usage
+    if previous == usage && mode != .inactive {
+      return mode
+    }
+    do {
+      try applyLocked()
+    } catch {
+      owners[owner] = previous
+      if owners.isEmpty {
+        mode = .inactive
+      }
+      throw error
+    }
+    Log.audio.info("Session audio : \(self.mode.rawValue, privacy: .public)")
+    return mode
   }
 
   func release(_ owner: String) {
@@ -44,19 +76,28 @@ final class AudioSessionController: @unchecked Sendable {
       } catch {
         Log.audio.error("Désactivation de la session audio : \(error.localizedDescription, privacy: .public)")
       }
+      mode = .inactive
     } else {
+      // Jamais de désactivation ici : en arrière-plan, on ne pourrait plus la réactiver.
+      // Limite : après un repli en atténuation, la musique peut rester baissée jusqu'à la fin
+      // du trajet (iOS ne rétablit le volume des autres apps qu'à la désactivation).
       try? applyLocked()
     }
   }
 
-  /// Réactive la session après une interruption (appel téléphonique, Siri…).
+  /// Réactive la session après une interruption ou une réinitialisation des services média
+  /// (la catégorie est alors perdue et doit être réappliquée).
   func reactivate() {
     lock.lock()
     defer { lock.unlock() }
     guard !owners.isEmpty else {
       return
     }
-    try? applyLocked()
+    do {
+      try applyLocked()
+    } catch {
+      Log.audio.error("Réactivation de la session audio : \(error.localizedDescription, privacy: .public)")
+    }
   }
 
   /// Volume média système, 0..1. Il n'est fiable que session active : si personne ne l'utilise,
@@ -65,7 +106,7 @@ final class AudioSessionController: @unchecked Sendable {
     lock.lock()
     defer { lock.unlock() }
     let session = AVAudioSession.sharedInstance()
-    if !owners.isEmpty {
+    if mode != .inactive {
       return Double(session.outputVolume)
     }
     do {
@@ -81,9 +122,24 @@ final class AudioSessionController: @unchecked Sendable {
   }
 
   private func applyLocked() throws {
-    let mixable = owners.values.allSatisfy { $0 }
     let session = AVAudioSession.sharedInstance()
-    try session.setCategory(.playback, mode: .default, options: mixable ? [.mixWithOthers] : [])
-    try session.setActive(true)
+    guard owners.values.contains(.alarm) else {
+      try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+      try session.setActive(true)
+      mode = .mixable
+      return
+    }
+    do {
+      try session.setCategory(.playback, mode: .default, options: [])
+      try session.setActive(true)
+      mode = .exclusive
+    } catch {
+      Log.audio.error(
+        "Session exclusive refusée (\(error.localizedDescription, privacy: .public)) : repli en atténuation"
+      )
+      try session.setCategory(.playback, mode: .default, options: [.mixWithOthers, .duckOthers])
+      try session.setActive(true)
+      mode = .ducking
+    }
   }
 }

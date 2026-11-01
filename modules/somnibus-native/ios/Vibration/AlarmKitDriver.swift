@@ -1,7 +1,7 @@
 import AlarmKit
 import Foundation
 
-/// Alarme AlarmKit immédiate (dans 1 s) avec le son `silence.wav` : on profite de la
+/// Alarme AlarmKit quasi immédiate (dans 3 s) avec le son `silence.wav` : on profite de la
 /// présentation d'une vraie alarme système (plein écran écran verrouillé, Dynamic Island,
 /// passe outre le mode silencieux et les Concentrations) et de sa vibration, sans son.
 ///
@@ -15,6 +15,9 @@ import Foundation
 final class AlarmKitDriver: VibrationDriver {
   let kind = VibrationDriverKind.alarmKit
   static let role = "vibration"
+  /// Délai avant l'alerte : une date trop proche pourrait être déjà passée quand le démon
+  /// AlarmKit la reçoit.
+  static let leadSeconds: TimeInterval = 3
 
   private let center: AlarmKitCenter
   private(set) var alarmId: UUID?
@@ -44,7 +47,7 @@ final class AlarmKitDriver: VibrationDriver {
       do {
         try await self.center.schedule(
           id: id,
-          at: Date().addingTimeInterval(1),
+          at: Date().addingTimeInterval(Self.leadSeconds),
           title: context.title,
           soundFileName: silence,
           role: Self.role

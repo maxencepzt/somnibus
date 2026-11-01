@@ -1,4 +1,4 @@
-import { validateNetwork } from './validate';
+import { MAX_SEGMENT_SECONDS, validateNetwork } from './validate';
 
 const validNetwork = () => ({
   schemaVersion: 1,
@@ -242,10 +242,22 @@ describe('validateNetwork', () => {
     ]);
   });
 
-  it('rejects the same station twice in a row', () => {
+  it('rejects a station served twice in a pattern, consecutive or not (loops)', () => {
     expect(errorsOf((n) => (firstPattern(n).stationIds = ['IDFM:1', 'IDFM:1', 'IDFM:2']))).toEqual([
-      'lines[0].patterns[0].stationIds[1] : même station que la précédente "IDFM:1"',
+      'lines[0].patterns[0].stationIds[1] : station déjà desservie à l’index 0 "IDFM:1"',
     ]);
+    expect(errorsOf((n) => (firstPattern(n).stationIds = ['IDFM:1', 'IDFM:2', 'IDFM:1']))).toEqual([
+      'lines[0].patterns[0].stationIds[2] : station déjà desservie à l’index 0 "IDFM:1"',
+    ]);
+  });
+
+  it('requires at least one line and one station', () => {
+    expect(
+      errorsOf((n) => {
+        n.lines = [];
+        n.stations = {} as never;
+      }),
+    ).toEqual(['stations : au moins une gare attendue', 'lines : au moins une ligne attendue']);
   });
 
   it('requires one positive segment time per pair of consecutive stations', () => {
@@ -253,9 +265,13 @@ describe('validateNetwork', () => {
       'lines[0].patterns[0].segmentSeconds : longueur 2 attendue (stationIds.length - 1), reçu 1',
     ]);
     expect(errorsOf((n) => (firstPattern(n).segmentSeconds = [0, Infinity]))).toEqual([
-      'lines[0].patterns[0].segmentSeconds[0] : durée > 0 attendue, reçu 0',
-      'lines[0].patterns[0].segmentSeconds[1] : durée > 0 attendue, reçu Infinity',
+      'lines[0].patterns[0].segmentSeconds[0] : durée > 0 et <= 7200 s attendue, reçu 0',
+      'lines[0].patterns[0].segmentSeconds[1] : durée > 0 et <= 7200 s attendue, reçu Infinity',
     ]);
+    expect(errorsOf((n) => (firstPattern(n).segmentSeconds = [7200, 7201]))).toEqual([
+      'lines[0].patterns[0].segmentSeconds[1] : durée > 0 et <= 7200 s attendue, reçu 7201',
+    ]);
+    expect(MAX_SEGMENT_SECONDS).toBe(7200);
     expect(errorsOf((n) => (firstPattern(n).segmentSeconds = null))).toEqual([
       'lines[0].patterns[0].segmentSeconds : un tableau est attendu',
     ]);

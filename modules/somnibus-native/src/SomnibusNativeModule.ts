@@ -24,7 +24,11 @@ declare class SomnibusNativeModule extends NativeModule<SomnibusNativeModuleEven
   // Trajet ------------------------------------------------------------------
   /** Démarre localisation continue, géorepérage, persistance ; Android : service au premier plan. */
   startTrip(session: NativeTripSession): Promise<void>;
-  /** Arrête tout ce que startTrip a démarré et efface la persistance. Idempotent. */
+  /**
+   * Arrête tout ce que startTrip a démarré, annule aussi le filet de sécurité et efface la
+   * persistance : un trajet arrêté ne laisse aucune alarme armée. Idempotent.
+   * startTrip rappelé pour la même sessionId (reprise après redémarrage) ne remet rien à zéro.
+   */
   stopTrip(): Promise<void>;
   getActiveTrip(): Promise<NativeActiveTrip | null>;
   /** Android : notification persistante. iOS : Live Activity (no-op tant qu'elle n'existe pas). */

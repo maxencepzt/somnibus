@@ -290,6 +290,27 @@ describe('planTrip on a line with branches and express missions', () => {
     expect(plan.stops.map((s) => s.secondsFromOrigin)).toEqual([0, 120, 240, 360]);
   });
 
+  it('ignores a rare mission even when it serves more stations', () => {
+    const net = network(stationsEastward(['s0', 's1', 's2', 's3', 's4'], 1_000), [
+      line({
+        id: 'T',
+        mode: 'train',
+        patterns: [
+          pattern({ id: 'usual', stationIds: ['s0', 's2', 's3', 's4'], tripCount: 100 }),
+          pattern({ id: 'rare', stationIds: ['s0', 's1', 's2', 's3', 's4'], tripCount: 3 }),
+        ],
+      }),
+    ]);
+    const plan = planOf(
+      planTrip(
+        net,
+        request({ lineId: 'T', origin: { kind: 'station', stationId: 's0' }, destinationId: 's4' }),
+        NOW,
+      ),
+    );
+    expect(plan.stops.map((s) => s.id)).toEqual(['s0', 's2', 's3', 's4']);
+  });
+
   it('accumulates the times of a mission that skips stations', () => {
     const net = network(stationsEastward(['s0', 's1', 's2', 's3', 's4', 's5'], 1_000), [
       line({

@@ -1,6 +1,9 @@
 import ExpoModulesCore
 
 // Records Expo : miroir exact de modules/somnibus-native/src/SomnibusNative.types.ts.
+// `@Field(.required)` sur les champs essentiels : un champ absent fait rejeter l'appel
+// (FieldRequiredException) au lieu de prendre silencieusement la valeur par défaut. Jamais sur
+// un champ nullable du contrat (`sound`, `vibration`), car `null` serait alors refusé.
 // Les noms de champs sont ceux du contrat (clé = nom de la propriété, sauf `repeat`, mot
 // réservé Swift, déclaré avec une clé explicite). Chaque Record se convertit en modèle
 // interne Sendable (Core/Models.swift) dès la frontière JS.
@@ -62,8 +65,8 @@ enum VibrationDriverArg: String, Enumerable {
 // MARK: - Alarme
 
 struct VibrationSegmentRecord: Record {
-  @Field var durationMs: Double = 0
-  @Field var amplitude: Double = 0
+  @Field(.required) var durationMs: Double = 0
+  @Field(.required) var amplitude: Double = 0
 
   var model: VibrationSegment {
     VibrationSegment(durationMs: durationMs, amplitude: amplitude)
@@ -71,7 +74,7 @@ struct VibrationSegmentRecord: Record {
 }
 
 struct VibrationSpecRecord: Record {
-  @Field var segments: [VibrationSegmentRecord] = []
+  @Field(.required) var segments: [VibrationSegmentRecord] = []
   @Field("repeat") var repeats: Bool = false
   @Field var intensity: Double = 1
 
@@ -81,9 +84,9 @@ struct VibrationSpecRecord: Record {
 }
 
 struct SoundSpecRecord: Record {
-  @Field var soundId: String = "classicAlarm"
+  @Field(.required) var soundId: String = "classicAlarm"
   @Field var volume: Double = 1
-  @Field var route: SoundRouteArg = .headphones
+  @Field(.required) var route: SoundRouteArg = .headphones
 
   var model: SoundSpec {
     SoundSpec(soundId: soundId, volume: volume, route: route.model)
@@ -91,7 +94,7 @@ struct SoundSpecRecord: Record {
 }
 
 struct AlarmStepRecord: Record {
-  @Field var afterMs: Double = 0
+  @Field(.required) var afterMs: Double = 0
   @Field var sound: SoundSpecRecord? = nil
   @Field var vibration: VibrationSpecRecord? = nil
 
@@ -101,8 +104,8 @@ struct AlarmStepRecord: Record {
 }
 
 struct AlarmProgramRecord: Record {
-  @Field var steps: [AlarmStepRecord] = []
-  @Field var onHeadphonesLost: VibrationSpecRecord = VibrationSpecRecord()
+  @Field(.required) var steps: [AlarmStepRecord] = []
+  @Field(.required) var onHeadphonesLost: VibrationSpecRecord = VibrationSpecRecord()
   @Field var title: String = ""
   @Field var body: String = ""
 
@@ -141,9 +144,9 @@ struct TripStatusRecord: Record {
 }
 
 struct GeofenceRecord: Record {
-  @Field var latitude: Double = 0
-  @Field var longitude: Double = 0
-  @Field var radiusMeters: Double = 0
+  @Field(.required) var latitude: Double = 0
+  @Field(.required) var longitude: Double = 0
+  @Field(.required) var radiusMeters: Double = 0
 
   var model: Geofence {
     Geofence(latitude: latitude, longitude: longitude, radiusMeters: radiusMeters)
@@ -151,9 +154,9 @@ struct GeofenceRecord: Record {
 }
 
 struct TripSessionRecord: Record {
-  @Field var sessionId: String = ""
-  @Field var geofence: GeofenceRecord = GeofenceRecord()
-  @Field var program: AlarmProgramRecord = AlarmProgramRecord()
+  @Field(.required) var sessionId: String = ""
+  @Field(.required) var geofence: GeofenceRecord = GeofenceRecord()
+  @Field(.required) var program: AlarmProgramRecord = AlarmProgramRecord()
   @Field var status: TripStatusRecord = TripStatusRecord()
   @Field var payload: String = ""
 
@@ -218,8 +221,8 @@ struct DeviceInfoRecord: Record {
 struct BenchTestRecord: Record {
   @Field var delayMs: Double = 10_000
   @Field var durationMs: Double = 30_000
-  @Field var driver: VibrationDriverArg = .auto
-  @Field var program: AlarmProgramRecord = AlarmProgramRecord()
+  @Field(.required) var driver: VibrationDriverArg = .auto
+  @Field(.required) var program: AlarmProgramRecord = AlarmProgramRecord()
 }
 
 // MARK: - Corps des événements (dictionnaires plats envoyés par sendEvent)

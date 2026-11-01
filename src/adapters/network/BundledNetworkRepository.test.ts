@@ -2,6 +2,14 @@ import fixture from '../../../fixtures/network.fixture.json';
 
 import { BundledNetworkRepository, InvalidNetworkError } from './BundledNetworkRepository';
 
+// assets/data/network.json est produit par postinstall ou par `npm run gtfs` et n'est pas versionné :
+// le test ne doit pas en dépendre. On sert la fixture à sa place (module virtuel s'il est absent).
+jest.mock(
+  '../../../assets/data/network.json',
+  () => jest.requireActual('../../../fixtures/network.fixture.json'),
+  { virtual: true },
+);
+
 describe('BundledNetworkRepository', () => {
   it('loads and validates the bundled network once', async () => {
     const loadRaw = jest.fn(() => fixture as unknown);
@@ -17,9 +25,7 @@ describe('BundledNetworkRepository', () => {
     await expect(repo.load()).rejects.toBeInstanceOf(InvalidNetworkError);
   });
 
-  it('reads the real bundled file by default', async () => {
-    await expect(new BundledNetworkRepository().load()).resolves.toMatchObject({
-      schemaVersion: 1,
-    });
+  it('requires assets/data/network.json by default', async () => {
+    await expect(new BundledNetworkRepository().load()).resolves.toEqual(fixture);
   });
 });

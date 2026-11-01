@@ -29,7 +29,7 @@ Faire vibrer un iPhone écran verrouillé, téléphone en poche, sans son dans l
 
 ### `alarmKit` (AlarmKitDriver)
 
-- Ce qu'il fait : programme une alarme AlarmKit à date fixe dans 1 s, avec `silence.wav` comme son et le titre du programme. Elle reste une seule alarme tant qu'elle sonne ; les changements de motif sont ignorés. Si l'utilisateur l'arrête depuis l'interface système, toute l'alarme Somnibus s'arrête (`onAlarmEvent({ type: 'stopped' })`).
+- Ce qu'il fait : programme une alarme AlarmKit à date fixe dans 3 s (une date plus proche risquerait d'être déjà passée à l'arrivée chez le démon AlarmKit), avec `silence.wav` comme son et le titre du programme. Elle reste une seule alarme tant qu'elle sonne ; les changements de motif sont ignorés. Si l'utilisateur l'arrête depuis l'interface système, toute l'alarme Somnibus s'arrête (`onAlarmEvent({ type: 'stopped' })`).
 - Ce qu'on en attend : la vibration d'une vraie alarme, garantie par le système écran verrouillé, en mode silencieux et en Concentration, avec l'alerte plein écran et un bouton d'arrêt.
 - Limites connues :
   - motif non maîtrisé (vibration d'alarme système) ;
@@ -41,11 +41,13 @@ Faire vibrer un iPhone écran verrouillé, téléphone en poche, sans son dans l
 
 `VibrationStrategy` choisit à chaque étape d'alarme et à chaque passage premier plan ↔ arrière-plan :
 
-| Préférence (`setPreferredVibrationDrivers`) | Premier plan                                                               | Arrière-plan / écran verrouillé                                                  |
-| ------------------------------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `['auto']` (défaut)                         | coreHaptics (systemSound si pas de haptique)                               | systemSound + alarmKit en secours                                                |
-| liste explicite                             | premier pilote utilisable de la liste ; alarmKit seulement si rien d'autre | premier pilote utilisable (coreHaptics ignoré) + alarmKit s'il est dans la liste |
-| pilote forcé (banc d'essai)                 | ce pilote                                                                  | ce pilote                                                                        |
+| Préférence (`setPreferredVibrationDrivers`) | Premier plan                                                               | Arrière-plan / écran verrouillé                                                                                                                     |
+| ------------------------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `['auto']` (défaut)                         | coreHaptics (systemSound si pas de haptique)                               | systemSound ; à la **dernière étape** seulement et si aucun son `headphones` ne joue : + alarmKit, ou + notification si AlarmKit n'est pas autorisé |
+| liste explicite                             | premier pilote utilisable de la liste ; alarmKit seulement si rien d'autre | premier pilote utilisable (coreHaptics ignoré) + alarmKit s'il est dans la liste (remplacé par notification s'il est refusé)                        |
+| pilote forcé (banc d'essai)                 | ce pilote                                                                  | ce pilote                                                                                                                                           |
+
+« Utilisable » tient compte des autorisations : `notification` exige l'autorisation des notifications (relue au démarrage, au retour au premier plan et après chaque demande), `alarmKit` l'autorisation AlarmKit. Tant que le banc d'essai n'a pas montré qu'une alarme AlarmKit silencieuse vibre sans couper le son dans les écouteurs, `auto` ne l'utilise qu'en dernier recours.
 
 La préférence est persistée (`UserDefaults`). Une liste inutilisable dans l'état courant (par exemple `['coreHaptics']` écran verrouillé) retombe sur `auto`. `getAvailableVibrationDrivers()` renvoie `['auto', 'coreHaptics', 'systemSound', 'notification', 'alarmKit']` (coreHaptics absent si le matériel ne le gère pas), indépendamment des autorisations.
 
