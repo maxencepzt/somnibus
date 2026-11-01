@@ -2,6 +2,7 @@
  * Petits constructeurs de réseaux pour les tests du domaine.
  * Pas de fixture JSON : chaque test voit la géométrie qu'il manipule.
  */
+import type { AudioRoute } from '../alarm/types';
 import { offsetPoint } from '../geo/distance';
 import type { GeoPoint } from '../geo/types';
 import type { Line, Pattern, Station, StationId, TransitNetwork } from '../network/types';
@@ -173,3 +174,6 @@ export const fix = (
   accuracyMeters = 20,
   source: LocationSource = 'gps',
 ): LocationFix => ({ position, timestamp, accuracyMeters, source });
+
+export const HEADPHONES: AudioRoute = { headphones: true, kind: 'bluetooth' };
+export const NO_HEADPHONES: AudioRoute = { headphones: false, kind: 'none' };
