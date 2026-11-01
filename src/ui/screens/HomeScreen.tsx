@@ -27,6 +27,8 @@ export interface HomeScreenProps {
   readonly onNewTrip: () => void;
   readonly onOpenSettings: () => void;
   readonly onFixPermission: () => void;
+  /** Positions simulées au prochain trajet (banc d'essai). */
+  readonly simulated?: boolean | undefined;
   /** Réseau de démonstration embarqué : quelques lignes seulement. */
   readonly demoNetwork?: boolean | undefined;
   /** Message après un lancement impossible (position introuvable, trajet impossible…). */
@@ -46,6 +48,7 @@ export function HomeScreen({
   onOpenSettings,
   onFixPermission,
   demoNetwork = false,
+  simulated = false,
   message,
   onDismissMessage,
   busy = false,
@@ -90,7 +93,8 @@ export function HomeScreen({
             <FavoriteCard
               key={favorite.id}
               favorite={favorite}
-              onPress={busy ? () => undefined : onStartFavorite}
+              onPress={onStartFavorite}
+              disabled={busy}
               onLongPress={onFavoriteOptions}
             />
           ))}
@@ -103,8 +107,16 @@ export function HomeScreen({
           title={permissionWarning.title}
           message={permissionWarning.message}
           actionLabel="Corriger"
-          actionHint="Ouvre l'étape d'autorisation."
+          actionHint="Ouvre l'autorisation concernée."
           onAction={onFixPermission}
+        />
+      ) : null}
+
+      {simulated ? (
+        <Banner
+          tone="info"
+          title="Mode simulé actif"
+          message="Le prochain trajet utilisera des positions fictives (banc d'essai)."
         />
       ) : null}
 

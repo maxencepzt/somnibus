@@ -89,7 +89,7 @@ describe('onboarding, connected', () => {
     await waitFor(() => expect(onDone).toHaveBeenCalled());
   });
 
-  it('shows the refusal message, then continues', async () => {
+  it('shows the refusal message, then skips « Always » while location is refused', async () => {
     rig = await createTestRig({ grant: [] });
     rig.permissions.answer = 'denied';
     const { result } = await renderHook(() => useOnboardingViewModel(jest.fn()), {
@@ -105,8 +105,25 @@ describe('onboarding, connected', () => {
     await act(async () => denied.props.onOpenSettings());
     expect(rig.permissions.settingsOpened).toEqual(['locationForeground']);
     await act(async () => denied.props.onContinue());
-    const next = result.current;
-    expect(next.status === 'step' && next.props.permission).toBe('locationAlways');
+    await waitFor(() => {
+      const next = result.current;
+      expect(next.status === 'step' && next.props.permission).toBe('notifications');
+    });
+  });
+
+  it('asks for « Always » right after location is granted', async () => {
+    rig = await createTestRig({ grant: [] });
+    const { result } = await renderHook(() => useOnboardingViewModel(jest.fn()), {
+      wrapper: rigWrapper(rig),
+    });
+    await waitFor(() => expect(result.current.status).toBe('step'));
+    const first = result.current;
+    if (first.status !== 'step') throw new Error('étape attendue');
+    await act(async () => first.props.onAllow());
+    await waitFor(() => {
+      const next = result.current;
+      expect(next.status === 'step' && next.props.permission).toBe('locationAlways');
+    });
   });
 
   it('uses the Android steps and manufacturer, skipping granted permissions', async () => {

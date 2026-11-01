@@ -61,10 +61,26 @@ export function useOnboardingViewModel(onDone: () => void): OnboardingViewModel 
     if (finished) onDone();
   }, [finished, onDone]);
 
+  /**
+   * Étape suivante. « Toujours » n'a de sens qu'une fois la localisation accordée : son statut est
+   * relu juste avant l'étape, qui est sautée sinon.
+   */
   const next = useCallback(() => {
     setDenied(false);
-    setIndex((i) => i + 1);
-  }, []);
+    const advance = async (from: number): Promise<number> => {
+      let target = from + 1;
+      while (steps?.[target] === 'locationAlways') {
+        const foreground = await permissions.status('locationForeground').catch(() => 'denied');
+        if (foreground === 'granted') break;
+        target += 1;
+      }
+      return target;
+    };
+    setBusy(true);
+    advance(index)
+      .then(setIndex)
+      .finally(() => setBusy(false));
+  }, [steps, index, permissions]);
 
   const kind = steps?.[index];
 
@@ -101,11 +117,14 @@ export function useOnboardingViewModel(onDone: () => void): OnboardingViewModel 
         permissions
           .request(kind)
           .then((status) => {
+            setBusy(false);
             if (status === 'denied') setDenied(true);
             else next();
           })
-          .catch(() => setDenied(true))
-          .finally(() => setBusy(false));
+          .catch(() => {
+            setBusy(false);
+            setDenied(true);
+          });
       },
       onLater: next,
       onOpenSettings: () => {

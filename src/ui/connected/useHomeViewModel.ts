@@ -7,6 +7,8 @@ import {
   isDemoNetwork,
   planTrip,
   type Favorite,
+  type PermissionKind,
+  type PermissionStatus,
   type TransitNetwork,
 } from '@/domain';
 import { useFavorites, useServices } from '@/state';
@@ -14,7 +16,7 @@ import { useFavorites, useServices } from '@/state';
 import type { FavoriteCardModel } from '../components/FavoriteCard';
 import type { HomeScreenProps, PermissionWarning } from '../screens/HomeScreen';
 import { stationName, toPickerLine } from './format';
-import { useTripLauncher, type TripLauncher } from './useTripLauncher';
+import { useTripLauncher, type TripLauncher, type TripStartedHandler } from './useTripLauncher';
 
 function cardOf(
   network: TransitNetwork,
@@ -46,23 +48,81 @@ function cardOf(
   };
 }
 
+interface PermissionCheck {
+  readonly kind: PermissionKind;
+  readonly tone: 'warning' | 'info';
+  readonly title: (status: PermissionStatus) => string;
+  readonly message: string;
+}
+
+const NOT_GRANTED = (label: string) => (status: PermissionStatus) =>
+  status === 'denied' ? `${label} refusée` : `${label} pas encore autorisée`;
+
+const LOCATION: PermissionCheck = {
+  kind: 'locationForeground',
+  tone: 'warning',
+  title: NOT_GRANTED('Localisation'),
+  message: "Somnibus ne peut pas te réveiller à l'approche de ta station.",
+};
+const NOTIFICATIONS: PermissionCheck = {
+  kind: 'notifications',
+  tone: 'warning',
+  title: (status) =>
+    status === 'denied' ? 'Notifications refusées' : 'Notifications pas encore autorisées',
+  message: "L'alarme risque de rester discrète sur l'écran verrouillé.",
+};
+const safetyNet = (kind: 'alarms' | 'exactAlarm'): PermissionCheck => ({
+  kind,
+  tone: 'warning',
+  title: NOT_GRANTED('Alarme de secours'),
+  message: "Si la position se perd sous terre, rien ne sonnera à l'heure prévue.",
+});
+const FULL_SCREEN: PermissionCheck = {
+  kind: 'fullScreenIntent',
+  tone: 'warning',
+  title: NOT_GRANTED('Alarme plein écran'),
+  message: "L'alarme restera une simple notification sur l'écran verrouillé.",
+};
+const ALWAYS: PermissionCheck = {
+  kind: 'locationAlways',
+  tone: 'info',
+  title: () => 'Localisation « Toujours » désactivée',
+  message: "Si le téléphone ferme Somnibus, seule l'alarme de secours sonnera.",
+};
+
+/** Permissions à surveiller, de la plus grave à la moins grave. */
+export function permissionChecksFor(platform: 'ios' | 'android'): readonly PermissionCheck[] {
+  return platform === 'ios'
+    ? [LOCATION, NOTIFICATIONS, safetyNet('alarms'), ALWAYS]
+    : [LOCATION, NOTIFICATIONS, safetyNet('exactAlarm'), FULL_SCREEN, ALWAYS];
+}
+
+type HomeWarning = PermissionWarning & {
+  readonly kind: PermissionKind;
+  readonly status: PermissionStatus;
+};
+
 export type HomeViewModel = Omit<
   HomeScreenProps,
-  'onNewTrip' | 'onOpenSettings' | 'onFixPermission' | 'onFavoriteOptions'
+  'onNewTrip' | 'onOpenSettings' | 'onFavoriteOptions'
 > & {
   readonly launcher: TripLauncher;
-  /** Relit l'état des permissions (retour des réglages système). */
+  /** Relit l'état des permissions et du mode simulé (retour au premier plan, focus). */
   refreshPermissions(): Promise<void>;
   removeFavorite(id: string): void;
   favoriteName(id: string): string;
 };
 
-/** Accueil branché : favoris réels, bandeau de permission, lancement d'un favori en un appui. */
-export function useHomeViewModel(options: { onOpenAlarmSettings: () => void }): HomeViewModel {
-  const { network, permissions, positions, clock } = useServices();
+/** Accueil branché : favoris réels, bandeaux, lancement d'un favori en un appui. */
+export function useHomeViewModel(options: {
+  onOpenAlarmSettings: () => void;
+  onTripStarted?: TripStartedHandler | undefined;
+}): HomeViewModel {
+  const { network, permissions, positions, clock, deviceInfo, tracking } = useServices();
   const { favorites, markUsed, remove } = useFavorites();
   const launcher = useTripLauncher(options);
-  const [warning, setWarning] = useState<PermissionWarning | null>(null);
+  const [warning, setWarning] = useState<HomeWarning | null>(null);
+  const [simulated, setSimulated] = useState(tracking.currentSource === 'simulated');
   const [message, setMessage] = useState<string | null>(null);
 
   const cards = useMemo(() => {
@@ -74,36 +134,29 @@ export function useHomeViewModel(options: { onOpenAlarmSettings: () => void }): 
   }, [favorites, network, clock]);
 
   const refreshPermissions = useCallback(async () => {
+    setSimulated(tracking.currentSource === 'simulated');
     try {
-      const [foreground, always] = await Promise.all([
-        permissions.status('locationForeground'),
-        permissions.status('locationAlways'),
-      ]);
-      if (foreground === 'denied') {
-        setWarning({
-          title: 'Localisation refusée',
-          message: "Somnibus ne peut pas te réveiller à l'approche de ta station.",
-          tone: 'warning',
-        });
-      } else if (foreground === 'notDetermined') {
-        setWarning({
-          title: 'Localisation pas encore autorisée',
-          message: 'Autorise-la pour que Somnibus suive ton trajet.',
-          tone: 'warning',
-        });
-      } else if (always === 'denied' || always === 'notDetermined') {
-        setWarning({
-          title: 'Localisation « Toujours » désactivée',
-          message: "Si le téléphone ferme Somnibus, seule l'alarme de secours sonnera.",
-          tone: 'info',
-        });
-      } else {
-        setWarning(null);
-      }
+      const { platform } = await deviceInfo.get();
+      const checks = permissionChecksFor(platform);
+      const statuses = await Promise.all(checks.map((c) => permissions.status(c.kind)));
+      const index = statuses.findIndex((st) => st === 'denied' || st === 'notDetermined');
+      const check = checks[index];
+      const status = statuses[index];
+      setWarning(
+        check && status
+          ? {
+              kind: check.kind,
+              status,
+              tone: check.tone,
+              title: check.title(status),
+              message: check.message,
+            }
+          : null,
+      );
     } catch {
       setWarning(null);
     }
-  }, [permissions]);
+  }, [permissions, deviceInfo, tracking]);
 
   useEffect(() => {
     const first = setTimeout(() => void refreshPermissions(), 0);
@@ -116,13 +169,31 @@ export function useHomeViewModel(options: { onOpenAlarmSettings: () => void }): 
     };
   }, [refreshPermissions]);
 
+  const onFixPermission = useCallback(() => {
+    if (warning === null) return;
+    const fix =
+      warning.status === 'notDetermined'
+        ? permissions.request(warning.kind).then(() => undefined)
+        : permissions.openSettings(warning.kind);
+    fix.then(refreshPermissions).catch(() => undefined);
+  }, [warning, permissions, refreshPermissions]);
+
+  const { busy, setPreparing, launch } = launcher;
   const onStartFavorite = useCallback(
     async (id: string) => {
       const favorite = favorites.find((f) => f.id === id);
-      if (!favorite || launcher.busy) return;
+      if (!favorite || busy) return;
       setMessage(null);
-      const position =
-        favorite.originId === null ? ((await positions.current())?.position ?? null) : null;
+      setPreparing(true);
+      let position = null;
+      try {
+        position =
+          favorite.originId === null ? ((await positions.current())?.position ?? null) : null;
+      } catch {
+        position = null;
+      } finally {
+        setPreparing(false);
+      }
       const request = favoriteToTripRequest(favorite, position);
       if (!request.ok) {
         setMessage(
@@ -130,15 +201,17 @@ export function useHomeViewModel(options: { onOpenAlarmSettings: () => void }): 
         );
         return;
       }
-      await launcher.launch(request.value, () => markUsed(id));
+      await launch(request.value, () => markUsed(id));
     },
-    [favorites, launcher, positions, markUsed],
+    [favorites, busy, setPreparing, launch, positions, markUsed],
   );
 
   return {
     favorites: cards,
     permissionWarning: warning,
+    onFixPermission,
     demoNetwork: isDemoNetwork(network),
+    simulated,
     message: message ?? launcher.message,
     onDismissMessage: () => {
       setMessage(null);

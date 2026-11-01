@@ -13,7 +13,9 @@ import { useAlarmSettings, useFavorites, useServices } from '@/state';
 
 import type { TripSummaryScreenProps, WakeOption } from '../screens/TripSummaryScreen';
 import { alarmSummaryOf, planErrorMessage, stationName, toPickerLine } from './format';
-import { useTripLauncher, type TripLauncher } from './useTripLauncher';
+import { useTripLauncher, type TripLauncher, type TripStartedHandler } from './useTripLauncher';
+
+const POSITION_MISSING = 'Position introuvable : choisis ta station de départ.';
 
 type Origin =
   | { readonly status: 'loading' }
@@ -39,7 +41,7 @@ export function useTripSummaryViewModel(
     destinationId?: string | undefined;
     originId?: string | undefined;
   },
-  options: { onOpenAlarmSettings: () => void },
+  options: { onOpenAlarmSettings: () => void; onTripStarted?: TripStartedHandler | undefined },
 ): TripSummaryViewModel {
   const { network, positions, clock } = useServices();
   const { favorites, add } = useFavorites();
@@ -62,17 +64,21 @@ export function useTripSummaryViewModel(
         if (current === null) {
           setPositionOrigin({
             status: 'missing',
-            reason: 'Position introuvable : choisis ta station de départ.',
+            reason: POSITION_MISSING,
           });
           return;
         }
         const nearest = nearestLineStation(network, line, current.position);
-        if (nearest === null || nearest.distanceMeters > MAX_ORIGIN_DISTANCE_METERS) {
+        if (nearest === null) {
+          setPositionOrigin({ status: 'missing', reason: POSITION_MISSING });
+          return;
+        }
+        if (nearest.distanceMeters > MAX_ORIGIN_DISTANCE_METERS) {
           setPositionOrigin({
             status: 'missing',
             reason: planErrorMessage({
               code: 'ORIGIN_TOO_FAR',
-              distanceMeters: nearest?.distanceMeters ?? Infinity,
+              distanceMeters: nearest.distanceMeters,
             }),
           });
           return;
@@ -83,7 +89,7 @@ export function useTripSummaryViewModel(
         if (active) {
           setPositionOrigin({
             status: 'missing',
-            reason: 'Position introuvable : choisis ta station de départ.',
+            reason: POSITION_MISSING,
           });
         }
       });
@@ -178,6 +184,7 @@ export function useTripSummaryViewModel(
       saveAsFavorite: save,
       canSaveAsFavorite,
       error,
+      starting: launcher.busy,
       onChangeWakeStops: setWakeStopsBefore,
       onChangeSaveAsFavorite: setSaveAsFavorite,
       onStart,

@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { useTripSummaryViewModel } from '@/ui/connected/useTripSummaryViewModel';
+import { showTripScreen } from '@/ui/navigation';
 import { PreflightSheet } from '@/ui/screens/PreflightSheet';
 import { StatusScreen } from '@/ui/screens/StatusScreen';
 import { TripSummaryScreen } from '@/ui/screens/TripSummaryScreen';
@@ -13,6 +14,7 @@ export default function SummaryRoute() {
   }>();
   const vm = useTripSummaryViewModel(params, {
     onOpenAlarmSettings: () => router.push('/settings/alarm'),
+    onTripStarted: ({ notice }) => showTripScreen(notice),
   });
 
   if (vm.status === 'loading') {

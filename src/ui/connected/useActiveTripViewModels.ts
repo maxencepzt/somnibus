@@ -72,8 +72,8 @@ export function tripIssueView(issue: TripIssue, safetyNetAt: EpochMs | null): Tr
       }
       return {
         id,
-        title: `Incident technique (${issue.command})`,
-        message: `${issue.message}. ${net}`,
+        title: 'Incident technique',
+        message: `${net} Détail dans le journal des trajets.`,
       };
     default:
       return { id, title: 'Incident pendant le trajet', message: net };
@@ -102,7 +102,9 @@ export type TripInProgressViewModel =
   | { readonly status: 'active'; readonly props: TripInProgressScreenProps };
 
 /** Trajet en cours branché sur l'état du TripController. « Arrêter » annule le trajet. */
-export function useTripInProgressViewModel(): TripInProgressViewModel {
+export function useTripInProgressViewModel(
+  options: { startNotice?: string | null | undefined } = {},
+): TripInProgressViewModel {
   const { trip, tracking } = useServices();
   const state = useTripState();
   const issues = useTripIssues();
@@ -126,6 +128,7 @@ export function useTripInProgressViewModel(): TripInProgressViewModel {
       issues: issues.map((issue) =>
         tripIssueView(issue, active.phase === 'riding' ? active.safetyNetAt : null),
       ),
+      startNotice: options.startNotice ?? null,
       onStop: () => void trip.cancel(),
     },
   };
@@ -135,12 +138,15 @@ const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1
 
 export type AlarmViewModel =
   | { readonly status: 'inactive' }
+  /** Réveil acquitté ou trajet annulé : fond d'alarme seul, le temps de la redirection. */
+  | { readonly status: 'ending' }
   | { readonly status: 'alarming'; readonly props: AlarmScreenProps };
 
 /** Écran d'alarme branché : textes du programme, « Je suis réveillé » acquitte. */
 export function useAlarmViewModel(): AlarmViewModel {
   const { trip } = useServices();
   const state = useTripState();
+  if (state.phase === 'awake' || state.phase === 'cancelled') return { status: 'ending' };
   if (state.phase !== 'alarming') return { status: 'inactive' };
   const { plan, program } = state;
   const destination = plan.stops[plan.stops.length - 1]?.name ?? '';

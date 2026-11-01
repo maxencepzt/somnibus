@@ -37,6 +37,8 @@ export interface TripSummaryScreenProps {
   readonly error?: string | null | undefined;
   /** Message après un départ refusé (sans bloquer le bouton : on peut réessayer). */
   readonly notice?: string | null | undefined;
+  /** Départ en cours (contrôles, position) : bouton inactif. */
+  readonly starting?: boolean | undefined;
   readonly onChangeWakeStops: (value: WakeStopsBefore) => void;
   readonly onChangeSaveAsFavorite: (value: boolean) => void;
   readonly onEditOrigin: () => void;
@@ -62,6 +64,7 @@ export function TripSummaryScreen({
   canSaveAsFavorite = true,
   error,
   notice,
+  starting = false,
   onChangeWakeStops,
   onChangeSaveAsFavorite,
   onEditOrigin,
@@ -86,6 +89,7 @@ export function TripSummaryScreen({
               : 'Lance le trajet.'
           }
           disabled={blocked}
+          busy={starting}
           onPress={onStart}
         />
       }

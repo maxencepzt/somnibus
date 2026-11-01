@@ -13,6 +13,7 @@ import {
 import { useHomeViewModel } from './useHomeViewModel';
 
 const onOpenAlarmSettings = jest.fn();
+const onTripStarted = jest.fn();
 
 function HomeHarness() {
   const {
@@ -21,15 +22,10 @@ function HomeHarness() {
     removeFavorite: _rm,
     favoriteName: _n,
     ...vm
-  } = useHomeViewModel({ onOpenAlarmSettings });
+  } = useHomeViewModel({ onOpenAlarmSettings, onTripStarted });
   return (
     <>
-      <HomeScreen
-        {...vm}
-        onNewTrip={jest.fn()}
-        onOpenSettings={jest.fn()}
-        onFixPermission={jest.fn()}
-      />
+      <HomeScreen {...vm} onNewTrip={jest.fn()} onOpenSettings={jest.fn()} />
       <PreflightSheet {...launcher.sheet} />
     </>
   );
@@ -71,6 +67,9 @@ describe('home, connected', () => {
     await waitFor(() => expect(rig.services.trip.getState().phase).toBe('riding'));
     expect(rig.device.startCount).toBe(1);
     expect(rig.services.favorites.list()[0]?.lastUsedAt).toBe(rig.clock.now());
+    expect(onTripStarted).toHaveBeenCalledWith(
+      expect.objectContaining({ notice: 'Alarme de secours pas encore autorisée' }),
+    );
   });
 
   it('asks for confirmation without headphones, then leaves in vibration mode', async () => {
@@ -142,8 +141,42 @@ describe('home, connected', () => {
     expect(await screen.findByText(/Position introuvable/)).toBeOnTheScreen();
   });
 
+  it('warns about notifications and fixes that permission only', async () => {
+    rig = await createTestRig({ grant: ['locationForeground', 'locationAlways', 'alarms'] });
+    await renderWithRig(<HomeHarness />, rig);
+    expect(
+      await screen.findByLabelText(/^Attention : Notifications pas encore autorisées/),
+    ).toBeOnTheScreen();
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Corriger' }));
+    await waitFor(() => expect(rig.permissions.statuses.get('notifications')).toBe('granted'));
+    await waitFor(() =>
+      expect(screen.queryByLabelText(/Notifications pas encore autorisées/)).not.toBeOnTheScreen(),
+    );
+  });
+
+  it('opens the settings of a refused exact alarm on Android', async () => {
+    rig = await createTestRig({
+      grant: ['locationForeground', 'locationAlways', 'notifications', 'fullScreenIntent'],
+    });
+    rig.deviceInfo.info = { platform: 'android', osVersion: '16', manufacturer: 'samsung' };
+    rig.permissions.statuses.set('exactAlarm', 'denied');
+    await renderWithRig(<HomeHarness />, rig);
+    expect(
+      await screen.findByLabelText(/^Attention : Alarme de secours refusée/),
+    ).toBeOnTheScreen();
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Corriger' }));
+    expect(rig.permissions.settingsOpened).toEqual(['exactAlarm']);
+  });
+
+  it('shows the simulated mode while it is on', async () => {
+    rig = await createTestRig();
+    rig.services.tracking.use('simulated');
+    await renderWithRig(<HomeHarness />, rig);
+    expect(screen.getByLabelText(/^Mode simulé actif/)).toBeOnTheScreen();
+  });
+
   it('shows an info banner when « Always » location is missing', async () => {
-    rig = await createTestRig({ grant: ['locationForeground'] });
+    rig = await createTestRig({ grant: ['locationForeground', 'notifications', 'alarms'] });
     await renderWithRig(<HomeHarness />, rig);
     await act(async () => undefined);
     expect(await screen.findByLabelText(/^Localisation « Toujours » désactivée/)).toBeOnTheScreen();

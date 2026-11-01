@@ -10,6 +10,9 @@ import { preflightFixOf, preflightIssueOf, proceedLabelOf } from './preflightCop
 
 type OnStarted = (plan: TripPlan) => void;
 
+/** Après un vrai départ : `notice` résume les avertissements d'information (ou null). */
+export type TripStartedHandler = (started: { plan: TripPlan; notice: string | null }) => void;
+
 interface PendingConfirmation {
   readonly request: TripRequest;
   readonly onStarted: OnStarted | undefined;
@@ -19,6 +22,8 @@ interface PendingConfirmation {
 export interface TripLauncher {
   /** Un démarrage est en cours (évite les doubles appuis). */
   readonly busy: boolean;
+  /** Marque l'attente d'un préalable (position) avant `launch`, pour bloquer les appuis. */
+  setPreparing(preparing: boolean): void;
   /** Erreur à montrer (trajet impossible, résultat inattendu). */
   readonly message: string | null;
   clearMessage(): void;
@@ -32,13 +37,23 @@ export interface TripLauncher {
  * Démarrage d'un trajet commun à l'accueil (favori) et au récapitulatif.
  * `started` : rien à faire ici, l'observateur global ouvre l'écran du trajet.
  */
-export function useTripLauncher(options: { onOpenAlarmSettings: () => void }): TripLauncher {
+export function useTripLauncher(options: {
+  onOpenAlarmSettings: () => void;
+  /** Navigation vers l'écran du trajet, seulement après `started`. */
+  onTripStarted?: TripStartedHandler | undefined;
+}): TripLauncher {
   const { trip, settings, permissions } = useServices();
-  const [busy, setBusy] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [preparing, setPreparing] = useState(false);
+  const busy = running || preparing;
   const [message, setMessage] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingConfirmation | null>(null);
   const mounted = useRef(true);
   const { onOpenAlarmSettings } = options;
+  const onTripStarted = useRef(options.onTripStarted);
+  useEffect(() => {
+    onTripStarted.current = options.onTripStarted;
+  }, [options.onTripStarted]);
 
   useEffect(() => {
     mounted.current = true;
@@ -51,10 +66,17 @@ export function useTripLauncher(options: { onOpenAlarmSettings: () => void }): T
     (outcome: StartOutcome, request: TripRequest, onStarted: OnStarted | undefined) => {
       if (!mounted.current && outcome.kind !== 'started') return;
       switch (outcome.kind) {
-        case 'started':
+        case 'started': {
           setPending(null);
           onStarted?.(outcome.plan);
+          const infos = outcome.warnings.filter((w) => w.severity === 'info');
+          onTripStarted.current?.({
+            plan: outcome.plan,
+            notice:
+              infos.length > 0 ? infos.map((w) => preflightIssueOf(w).title).join(' · ') : null,
+          });
           return;
+        }
         case 'needsConfirmation':
         case 'blocked':
           setPending({ request, onStarted, warnings: outcome.warnings });
@@ -86,7 +108,7 @@ export function useTripLauncher(options: { onOpenAlarmSettings: () => void }): T
 
   const run = useCallback(
     async (request: TripRequest, onStarted: OnStarted | undefined, confirmed: boolean) => {
-      setBusy(true);
+      setRunning(true);
       setMessage(null);
       try {
         const outcome = await trip.start(request, settings.loadAlarmSettings(), { confirmed });
@@ -97,7 +119,7 @@ export function useTripLauncher(options: { onOpenAlarmSettings: () => void }): T
           setMessage(unexpectedStartMessage({ error }));
         }
       } finally {
-        if (mounted.current) setBusy(false);
+        if (mounted.current) setRunning(false);
       }
     },
     [trip, settings, handle],
@@ -113,6 +135,7 @@ export function useTripLauncher(options: { onOpenAlarmSettings: () => void }): T
 
   const sheet: PreflightSheetProps = {
     visible: pending !== null,
+    busy,
     issues: visibleWarnings.map(preflightIssueOf),
     proceedLabel: proceedLabelOf(visibleWarnings),
     fixLabel: fix.label,
@@ -141,5 +164,12 @@ export function useTripLauncher(options: { onOpenAlarmSettings: () => void }): T
     onDismiss: () => setPending(null),
   };
 
-  return { busy, message, clearMessage: () => setMessage(null), launch, sheet };
+  return {
+    busy,
+    setPreparing,
+    message,
+    clearMessage: () => setMessage(null),
+    launch,
+    sheet,
+  };
 }
