@@ -16,6 +16,13 @@ describe('fixtures/network.fixture.json', () => {
     expect(validateNetwork(fixture)).toEqual({ ok: true, value: fixture });
   });
 
+  it('is marked as the demo network, under the stations dataset licence', () => {
+    const { source } = load();
+    expect(source.feedVersion).toBe('demo-fixture-1');
+    expect(source.license).toBe('Licence Ouverte 2.0');
+    expect(source.name).toContain('Référentiel des lignes');
+  });
+
   it('uses real IDFM stop place ids and says where its stations come from', () => {
     const network = load();
     expect(network.source.name).toContain('Gares et stations du réseau ferré');
@@ -30,7 +37,7 @@ describe('fixtures/network.fixture.json', () => {
   it('contains the complete metro line 1 in both directions', () => {
     const network = load();
     const m1 = network.lines.find((l) => l.shortName === '1');
-    expect(m1).toMatchObject({ mode: 'metro', color: '#FFCD00', textColor: '#000000' });
+    expect(m1).toMatchObject({ mode: 'metro', color: '#FFBE00', textColor: '#000000' });
     const [east, west] = m1?.patterns ?? [];
     expect(east?.stationIds).toHaveLength(25);
     const eastNames = names(network, east?.stationIds ?? []);
@@ -46,7 +53,7 @@ describe('fixtures/network.fixture.json', () => {
   it('contains the RER B with its four branches and a skip-stop mission', () => {
     const network = load();
     const b = network.lines.find((l) => l.shortName === 'B');
-    expect(b).toMatchObject({ mode: 'rer', color: '#5291CE', textColor: '#FFFFFF' });
+    expect(b).toMatchObject({ mode: 'rer', color: '#5091CB', textColor: '#FFFFFF' });
     const south = (b?.patterns ?? []).filter((p) => p.directionId === 0);
     const ends = south.map((p) =>
       names(network, [p.stationIds[0] ?? '', p.stationIds.at(-1) ?? '']),
@@ -55,6 +62,7 @@ describe('fixtures/network.fixture.json', () => {
       ['Aéroport Charles de Gaulle 2 TGV', 'Saint-Rémy-lès-Chevreuse'],
       ['Aéroport Charles de Gaulle 2 TGV', 'Massy - Palaiseau'],
       ['Mitry - Claye', 'Robinson'],
+      ['Gare du Nord', 'Massy - Palaiseau'],
     ]);
     const direct = south[1];
     const omnibus = south[0];
@@ -62,6 +70,6 @@ describe('fixtures/network.fixture.json', () => {
     expect(directNames).toContain('Gare du Nord');
     expect(directNames).not.toContain('Le Bourget');
     expect(names(network, omnibus?.stationIds ?? [])).toContain('Le Bourget');
-    expect(b?.patterns.filter((p) => p.directionId === 1)).toHaveLength(3);
+    expect(b?.patterns.filter((p) => p.directionId === 1)).toHaveLength(4);
   });
 });
