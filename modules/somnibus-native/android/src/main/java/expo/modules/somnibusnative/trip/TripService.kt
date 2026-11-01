@@ -23,6 +23,7 @@ import expo.modules.somnibusnative.NativeGeofence
 import expo.modules.somnibusnative.NativeLocationFix
 import expo.modules.somnibusnative.NativeTripStatus
 import expo.modules.somnibusnative.alarm.AlarmEngine
+import expo.modules.somnibusnative.core.AppState
 import expo.modules.somnibusnative.core.Notifications
 import expo.modules.somnibusnative.core.SomnibusEvents
 import expo.modules.somnibusnative.permissions.PermissionChecks
@@ -174,6 +175,12 @@ class TripService : Service() {
       return
     }
     status = trip.status
+    if (trip.alarming && !AlarmEngine.main.isPlaying) {
+      // Processus tué pendant une alarme non acquittée : on la reprend (sans réémettre onNativeAlarm,
+      // JS lira `alarming` dans getActiveTrip).
+      acquireKeepAlive(this, REASON_ALARM)
+      AlarmEngine.main.play(this, trip.program, fullScreen = !AppState.isInForeground)
+    }
     if (goForeground(tracking = true)) startTracking() else stopIfIdle()
   }
 
