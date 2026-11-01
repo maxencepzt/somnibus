@@ -1,5 +1,6 @@
 import ActivityKit
 import AlarmKit
+import AppIntents
 import Foundation
 import SwiftUI
 
@@ -36,6 +37,10 @@ final class AlarmKitCenter {
     }
     if let alarms = try? AlarmManager.shared.alarms {
       known = Dictionary(alarms.map { ($0.id, $0.state) }, uniquingKeysWith: { _, last in last })
+      // Lancement (ou relance) pendant qu'une de nos alarmes sonne déjà : on le signale.
+      for alarm in alarms where alarm.state == .alerting {
+        onAlerting?(alarm.id)
+      }
     }
     updatesTask = Task { [weak self] in
       for await alarms in AlarmManager.shared.alarmUpdates {
@@ -71,31 +76,26 @@ final class AlarmKitCenter {
   ///   son par défaut. Le volume est celui « Alarmes et minuteurs » d'iOS 27, hors de portée
   ///   de l'app.
   func schedule(id: UUID, at date: Date, title: String, soundFileName: String?, role: String) async throws {
-    let alert: AlarmPresentation.Alert
-    if #available(iOS 26.1, *) {
-      // Bouton d'arrêt fourni par le système.
-      alert = AlarmPresentation.Alert(title: LocalizedStringResource(stringLiteral: title))
-    } else {
-      alert = AlarmPresentation.Alert(
-        title: LocalizedStringResource(stringLiteral: title),
-        stopButton: AlarmButton(text: "Arrêter", textColor: .white, systemImageName: "stop.circle"),
-        secondaryButton: nil,
-        secondaryButtonBehavior: nil
-      )
-    }
+    // Forme d'origine (iOS 26.0) de l'alerte : présente dans tous les SDK depuis iOS 26.
+    // `Alert(title:)` (bouton d'arrêt système) n'existe qu'à partir du SDK 26.1 ; l'ancienne
+    // forme est seulement dépréciée, sans avertissement tant que la cible reste 26.0.
+    let alert = AlarmPresentation.Alert(
+      title: LocalizedStringResource(stringLiteral: title),
+      stopButton: AlarmButton(text: "Arrêter", textColor: .white, systemImageName: "stop.circle"),
+      secondaryButton: nil,
+      secondaryButtonBehavior: nil
+    )
     let attributes = AlarmAttributes<SomnibusAlarmMetadata>(
-      presentation: AlarmPresentation(alert: alert),
+      presentation: AlarmPresentation(alert: alert, countdown: nil, paused: nil),
       metadata: SomnibusAlarmMetadata(role: role),
       tintColor: Color.indigo
     )
     let sound: AlertConfiguration.AlertSound = soundFileName.map { AlertConfiguration.AlertSound.named($0) } ?? .default
-    let configuration = AlarmManager.AlarmConfiguration<SomnibusAlarmMetadata>.alarm(
-      schedule: .fixed(date),
-      attributes: attributes,
-      stopIntent: nil,
-      secondaryIntent: nil,
-      sound: sound
-    )
+    // Référence par nom complet : le SDK iOS 27 ajoute une surcharge avec `appEntityIdentifier`
+    // (valeur par défaut) ; nommer les étiquettes lève toute ambiguïté, quel que soit le SDK.
+    let makeConfiguration = AlarmManager.AlarmConfiguration<SomnibusAlarmMetadata>
+      .alarm(schedule:attributes:stopIntent:secondaryIntent:sound:)
+    let configuration = makeConfiguration(Alarm.Schedule.fixed(date), attributes, nil, nil, sound)
     _ = try await AlarmManager.shared.schedule(id: id, configuration: configuration)
     Log.alarmKit.info("Alarme \(role, privacy: .public) programmée pour \(date.description, privacy: .public)")
   }
