@@ -11,6 +11,10 @@ final class TripStore {
   private var cache: PersistedTrip?
   private var cacheLoaded = false
 
+  /// Vrai si le dernier `load()` a trouvé un fichier présent mais encore illisible (avant le
+  /// premier déverrouillage) : il ne faut alors rien en conclure.
+  private(set) var lastLoadUnreadable = false
+
   init() {
     let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
       ?? URL(fileURLWithPath: NSTemporaryDirectory())
@@ -23,6 +27,7 @@ final class TripStore {
     if cacheLoaded {
       return cache
     }
+    lastLoadUnreadable = false
     guard FileManager.default.fileExists(atPath: fileURL.path) else {
       cacheLoaded = true
       cache = nil
@@ -32,6 +37,7 @@ final class TripStore {
       // Fichier présent mais illisible : protection des données avant le premier
       // déverrouillage. On ne met rien en cache pour réessayer plus tard.
       Log.trip.error("Trajet persisté présent mais illisible pour l'instant")
+      lastLoadUnreadable = true
       return nil
     }
     cacheLoaded = true
