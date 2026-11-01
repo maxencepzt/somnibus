@@ -1,12 +1,5 @@
 import { haversineMeters } from '../geo/distance';
-import type { Meters } from '../geo/types';
-import {
-  findLine,
-  lineServesStation,
-  nearestLineStation,
-  patternsServing,
-  type NearestStation,
-} from '../network/queries';
+import { findLine, lineServesStation, patternsServing } from '../network/queries';
 import type {
   Line,
   Pattern,
@@ -18,11 +11,9 @@ import type {
 import { err, ok, type Result } from '../shared/result';
 import type { EpochMs } from '../shared/time';
 import { zoneRadiusMeters } from '../trigger/zone';
+import { resolveOrigin, type OriginError } from './origin';
 import { computeSafetyNetAt } from './safetyNet';
 import type { PlanError, PlannedStop, TripPlan, TripRequest } from './types';
-
-/** Distance maximale entre la position et la station de départ déduite. */
-export const MAX_ORIGIN_DISTANCE_METERS: Meters = 1_500;
 
 /**
  * Une desserte n'est retenue (choix des arrêts comme estimation des temps) que si elle
@@ -52,7 +43,7 @@ function resolveStation(
   return ok(station);
 }
 
-function resolveOrigin(
+function originStation(
   network: TransitNetwork,
   line: Line,
   request: TripRequest,
@@ -60,13 +51,13 @@ function resolveOrigin(
   if (request.origin.kind === 'station') {
     return resolveStation(network, line, request.origin.stationId);
   }
-  const nearest = nearestLineStation(network, line, request.origin.position);
-  // La destination est déjà connue et desservie : la ligne a au moins une station.
-  const { station, distanceMeters } = nearest as NearestStation;
-  if (distanceMeters > MAX_ORIGIN_DISTANCE_METERS) {
-    return err({ code: 'ORIGIN_TOO_FAR', distanceMeters: Math.round(distanceMeters) });
+  const resolved = resolveOrigin(network, line.id, request.origin.position);
+  if (!resolved.ok) {
+    // La destination est déjà connue et desservie : la ligne a au moins une station.
+    const { distanceMeters } = resolved.error as Extract<OriginError, { code: 'ORIGIN_TOO_FAR' }>;
+    return err({ code: 'ORIGIN_TOO_FAR', distanceMeters });
   }
-  return ok(station);
+  return ok(network.stations[resolved.value.stationId] as Station);
 }
 
 interface Leg {
@@ -138,7 +129,7 @@ export function planTrip(
 
   const destination = resolveStation(network, line, request.destinationId);
   if (!destination.ok) return destination;
-  const origin = resolveOrigin(network, line, request);
+  const origin = originStation(network, line, request);
   if (!origin.ok) return origin;
   if (origin.value.id === destination.value.id) return err({ code: 'SAME_STATION' });
 

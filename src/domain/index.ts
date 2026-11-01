@@ -26,6 +26,7 @@ export * from './network/demo';
 export * from './network/queries';
 
 // Planification
+export * from './planning/origin';
 export * from './planning/planTrip';
 export * from './planning/safetyNet';
 
