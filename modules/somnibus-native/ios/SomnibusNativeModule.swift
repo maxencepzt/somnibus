@@ -34,9 +34,11 @@ public class SomnibusNativeModule: Module {
 
     // MARK: Trajet
 
-    AsyncFunction("startTrip") { (session: TripSessionRecord) async -> Void in
+    AsyncFunction("startTrip") { (session: TripSessionRecord) async throws -> Void in
       let model = session.model
-      await SomnibusCore.shared.startTrip(model)
+      try await bridgeErrors {
+        try await SomnibusCore.shared.startTrip(model)
+      }
     }
 
     AsyncFunction("stopTrip") { () async -> Void in
@@ -108,7 +110,7 @@ public class SomnibusNativeModule: Module {
 
     AsyncFunction("requestPermission") { (kind: PermissionKindArg) async -> String in
       let model = kind.model
-      return await SomnibusCore.shared.permissions.request(model).rawValue
+      return await SomnibusCore.shared.requestPermission(model).rawValue
     }
 
     AsyncFunction("openPermissionSettings") { (kind: PermissionKindArg) async -> Void in
@@ -141,7 +143,7 @@ public class SomnibusNativeModule: Module {
         program: test.program.model
       )
       try await bridgeErrors {
-        try await SomnibusCore.shared.bench.run(model)
+        try await SomnibusCore.shared.runBenchTest(model)
       }
     }
 

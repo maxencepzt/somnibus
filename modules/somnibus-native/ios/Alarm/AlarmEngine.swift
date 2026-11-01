@@ -5,19 +5,23 @@ import UIKit
 ///
 /// - Chaque étape remplace la précédente (son et vibration).
 /// - Son 'headphones' : joué seulement si des écouteurs sont présents ; sinon rien (jamais le
-///   haut-parleur). Si les écouteurs disparaissent, le son est coupé dans le gestionnaire de
-///   route (AudioRouteObserver), puis `onHeadphonesLost` est joué et plus aucun son 'headphones'
-///   ne sort jusqu'à l'arrêt.
-/// - Une étape sans vibration dont le son a été écarté (pas d'écouteurs) reçoit la vibration
-///   `onHeadphonesLost`, pour ne jamais rester muette.
-/// - Session audio `.playback` non mixable + boucle de silence pendant toute l'alarme : l'app
-///   reste active en arrière-plan (mode `audio`) même si le programme est 100 % vibration.
+///   haut-parleur). Si les écouteurs disparaissent, iOS met le lecteur en pause et
+///   AudioRouteObserver le coupe, puis `onHeadphonesLost` est joué et plus aucun son
+///   'headphones' ne sort jusqu'à l'arrêt.
+/// - Jamais d'alarme silencieuse : une étape dont le son est écarté, refusé par iOS ou absent,
+///   et qui n'a pas de vibration, reçoit la vibration de repli (`onHeadphonesLost`, ou un motif
+///   de secours s'il est vide). Un programme vide joue la vibration de repli.
+/// - Session audio : exclusive si iOS l'accepte, sinon mixable avec atténuation des autres apps
+///   (AudioSessionController). Une boucle de silence tourne pendant toute l'alarme : l'app reste
+///   active en arrière-plan (mode `audio`) même si le programme est 100 % vibration.
 /// - Événements `onAlarmEvent` : started, stepReached (y compris l'étape 0, juste après
 ///   started), headphonesLost, stopped.
 @MainActor
 final class AlarmEngine {
   private static let sessionOwner = "alarm"
   private static let previewOwner = "preview"
+  /// Délai avant de vérifier qu'un son démarré sort vraiment.
+  private static let playbackCheckDelay: TimeInterval = 1
 
   private let soundPlayer: SoundPlayer
   private let strategy: VibrationStrategy
@@ -49,6 +53,11 @@ final class AlarmEngine {
     program != nil
   }
 
+  /// Programme en cours (titre et texte pour la notification d'alarme native).
+  var currentProgram: AlarmProgram? {
+    program
+  }
+
   /// Incrémenté à chaque `play` : permet au banc d'essai de savoir si l'alarme en cours est
   /// toujours la sienne.
   private(set) var playGeneration: UInt64 = 0
@@ -60,10 +69,10 @@ final class AlarmEngine {
   func play(_ program: AlarmProgram, forcedDriver: VibrationDriverKind? = nil) {
     stopPreview()
     teardown()
-    let steps = program.sortedSteps
-    guard !steps.isEmpty else {
-      Log.alarm.error("Programme d'alarme vide : ignoré")
-      return
+    var steps = program.sortedSteps
+    if steps.isEmpty {
+      Log.alarm.error("Programme d'alarme vide : vibration de repli")
+      steps = [AlarmStep(afterMs: 0, sound: nil, vibration: program.fallbackVibration)]
     }
     playGeneration &+= 1
     self.program = program
@@ -72,9 +81,11 @@ final class AlarmEngine {
     context = VibrationContext(title: program.title, body: program.body)
 
     do {
-      try audioSession.acquire(Self.sessionOwner, mixable: false)
+      let mode = try audioSession.acquire(Self.sessionOwner, usage: .alarm)
+      Log.alarm.info("Session audio de l'alarme : \(mode.rawValue, privacy: .public)")
     } catch {
-      Log.alarm.error("Session audio : \(error.localizedDescription, privacy: .public)")
+      // Les sons échoueront et seront remplacés par la vibration de repli.
+      Log.alarm.error("Aucune session audio : \(error.localizedDescription, privacy: .public)")
     }
     soundPlayer.startSilentLoop(owner: Self.sessionOwner)
 
@@ -93,15 +104,18 @@ final class AlarmEngine {
   }
 
   /// Arrête l'alarme. Idempotent : `stopped` n'est émis que si une alarme jouait.
-  func stop(emitStopped: Bool = true) {
+  /// Renvoie vrai si une alarme jouait.
+  @discardableResult
+  func stop(emitStopped: Bool = true) -> Bool {
     guard program != nil else {
-      return
+      return false
     }
     teardown()
     if emitStopped {
       emit(["type": "stopped", "at": nowMs()])
     }
     Log.alarm.info("Alarme arrêtée")
+    return true
   }
 
   /// Les écouteurs viennent de disparaître (le son « écouteurs » est déjà coupé).
@@ -111,7 +125,7 @@ final class AlarmEngine {
     }
     headphonesLost = true
     soundPlayer.stopHeadphonesSoundImmediately()
-    setVibration(program.onHeadphonesLost)
+    setVibration(program.fallbackVibration)
     emit(["type": "headphonesLost", "at": nowMs()])
   }
 
@@ -123,20 +137,21 @@ final class AlarmEngine {
     setVibration(vibration)
   }
 
-  /// Fin d'interruption audio ou réinitialisation des services média.
-  func handleAudioResumed() {
+  /// Fin d'interruption audio (appel, Siri…).
+  func handleInterruptionEnded() {
     guard program != nil || previewActive else {
       return
     }
     audioSession.reactivate()
-    if program != nil, soundPlayer.currentSpec == nil, stepIndex >= 0, stepIndex < steps.count,
-      let sound = steps[stepIndex].sound
-    {
-      // Lecteur perdu (services média réinitialisés) : on rejoue le son de l'étape.
-      _ = applySound(sound)
-    } else {
-      soundPlayer.resumeIfNeeded()
-    }
+    soundPlayer.resumeIfNeeded()
+    scheduleSilenceCheck()
+  }
+
+  /// Services média réinitialisés : session et lecteurs sont recréés.
+  func handleMediaServicesReset() {
+    audioSession.reactivate()
+    soundPlayer.rebuildAfterMediaServicesReset()
+    scheduleSilenceCheck()
   }
 
   // MARK: - Aperçu
@@ -152,7 +167,7 @@ final class AlarmEngine {
     previewActive = true
     if let sound {
       do {
-        try audioSession.acquire(Self.previewOwner, mixable: false)
+        try audioSession.acquire(Self.previewOwner, usage: .alarm)
         try soundPlayer.play(sound)
       } catch {
         Log.alarm.info("Aperçu sans son : \(String(describing: error), privacy: .public)")
@@ -195,30 +210,35 @@ final class AlarmEngine {
     stepIndex = index
     let step = steps[index]
 
-    var soundWithheld = false
+    var soundPlaying = false
     if let sound = step.sound {
-      soundWithheld = !applySound(sound)
+      soundPlaying = applySound(sound)
     } else {
       soundPlayer.stop()
     }
 
     var vibration = step.vibration
-    if vibration == nil && (headphonesLost || soundWithheld) {
-      vibration = program.onHeadphonesLost
+    if vibration == nil && (headphonesLost || !soundPlaying) {
+      vibration = program.fallbackVibration
     }
     setVibration(vibration)
+    if soundPlaying {
+      scheduleSilenceCheck()
+    }
 
     emit(["type": "stepReached", "stepIndex": index, "at": nowMs()])
   }
 
-  /// Joue le son d'une étape. Renvoie faux si un son 'headphones' a été écarté faute
-  /// d'écouteurs (ou parce qu'ils ont été perdus plus tôt).
+  /// Joue le son d'une étape. Renvoie faux si le son a été écarté (pas d'écouteurs, écouteurs
+  /// perdus) ou n'a pas pu démarrer (fichier absent, session refusée).
   private func applySound(_ sound: SoundSpec) -> Bool {
     if sound.route == .headphones && (headphonesLost || !AudioRouteObserver.current().headphones) {
       soundPlayer.stop()
       return false
     }
-    if let current = soundPlayer.currentSpec, current.soundId == sound.soundId, current.route == sound.route {
+    if let current = soundPlayer.currentSpec, current.soundId == sound.soundId, current.route == sound.route,
+      soundPlayer.isActuallyPlaying
+    {
       // Même fichier : simple escalade de volume, sans redémarrer le son.
       soundPlayer.setVolume(sound.volume)
       return true
@@ -226,19 +246,34 @@ final class AlarmEngine {
     do {
       try soundPlayer.play(sound)
       return true
-    } catch SoundPlayer.PlayError.noHeadphones {
-      return false
     } catch {
-      // Fichier absent ou illisible : traité comme un son écarté (vibration de repli).
       Log.alarm.error("Son non joué : \(String(describing: error), privacy: .public)")
       return false
     }
   }
 
+  /// Vérifie un peu plus tard que le son sort vraiment (iOS peut l'avoir mis en pause ou ne
+  /// jamais l'avoir démarré). Sinon : vibration de repli si l'étape n'en a pas.
+  private func scheduleSilenceCheck() {
+    let generation = playGeneration
+    timers.schedule(after: Self.playbackCheckDelay) { [weak self] in
+      guard let self, let program = self.program, generation == self.playGeneration else { return }
+      guard self.stepIndex >= 0, self.stepIndex < self.steps.count else { return }
+      let step = self.steps[self.stepIndex]
+      guard step.sound != nil, !self.soundPlayer.isActuallyPlaying, self.currentVibration == nil else { return }
+      Log.alarm.error("Le son de l'étape ne sort pas : vibration de repli")
+      self.setVibration(program.fallbackVibration)
+    }
+  }
+
   private func setVibration(_ spec: VibrationSpec?) {
     currentVibration = spec
+    let situation = VibrationSituation(
+      isFinalStep: stepIndex >= 0 && stepIndex == steps.count - 1,
+      headphonesSoundPlaying: soundPlayer.currentSpec?.route == .headphones && soundPlayer.isActuallyPlaying
+    )
     let drivers: [VibrationDriver] = (spec == nil || spec?.isSilent == true)
-      ? [] : strategy.resolve(forced: forcedDriver)
+      ? [] : strategy.resolve(forced: forcedDriver, situation: situation)
     for driver in activeDrivers where !drivers.contains(where: { $0 === driver }) {
       driver.stop()
     }

@@ -26,4 +26,10 @@ Pod::Spec.new do |s|
   }
 
   s.source_files = "**/*.{h,m,mm,swift,hpp,cpp}"
+
+  # Manifeste de confidentialité de la pod : UserDefaults (CA92.1, préférences et identifiants
+  # du filet propres à l'app) et temps depuis le démarrage (35F9.1, minuteurs de vibration).
+  s.resource_bundles = {
+    'SomnibusNativePrivacy' => ['PrivacyInfo.xcprivacy']
+  }
 end

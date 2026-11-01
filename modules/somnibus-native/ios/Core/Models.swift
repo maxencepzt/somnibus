@@ -29,6 +29,13 @@ struct VibrationSpec: Codable, Sendable, Equatable {
     min(1, max(0, segment.amplitude * intensity))
   }
 
+  /// Motif de secours (0,5 s / 0,5 s en boucle) quand le programme n'en fournit aucun.
+  static let fallback = VibrationSpec(
+    segments: [VibrationSegment(durationMs: 500, amplitude: 1), VibrationSegment(durationMs: 500, amplitude: 0)],
+    repeats: true,
+    intensity: 1
+  )
+
   /// Vrai si le motif ne produirait aucune vibration perceptible.
   var isSilent: Bool {
     cycleSeconds <= 0 || segments.allSatisfy { effectiveAmplitude($0) < 0.01 || $0.durationMs <= 0 }
@@ -68,6 +75,11 @@ struct AlarmProgram: Codable, Sendable, Equatable {
   /// Étapes triées par afterMs croissant (le contrat l'exige déjà ; on se protège).
   var sortedSteps: [AlarmStep] {
     steps.sorted { $0.afterMs < $1.afterMs }
+  }
+
+  /// Vibration de repli : `onHeadphonesLost`, ou le motif de secours s'il est vide.
+  var fallbackVibration: VibrationSpec {
+    onHeadphonesLost.isSilent ? .fallback : onHeadphonesLost
   }
 }
 

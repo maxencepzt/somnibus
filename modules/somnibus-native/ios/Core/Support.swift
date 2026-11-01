@@ -15,8 +15,8 @@ enum Log {
 
 /// Minuteurs natifs sur la file principale, annulables en bloc.
 ///
-/// `wallDeadline` (horloge murale) plutôt que `deadline` (temps machine) : si le processeur
-/// est mis en veille un instant, l'échéance reste calée sur l'heure réelle.
+/// Horloge monotone (`deadline`) : un changement d'heure système (réseau, fuseau) ne décale ni
+/// n'avance les étapes de l'alarme.
 @MainActor
 final class TimerBag {
   private var items: [UInt64: DispatchWorkItem] = [:]
@@ -34,13 +34,19 @@ final class TimerBag {
       }
     }
     items[id] = item
-    DispatchQueue.main.asyncAfter(wallDeadline: .now() + max(0, seconds), execute: item)
+    DispatchQueue.main.asyncAfter(deadline: .now() + max(0, seconds), execute: item)
   }
 
   func cancelAll() {
     items.values.forEach { $0.cancel() }
     items.removeAll()
   }
+}
+
+/// Temps monotone en secondes (ne recule jamais, insensible aux changements d'heure).
+/// API « boot time » déclarée dans PrivacyInfo.xcprivacy (raison 35F9.1).
+func monotonicSeconds() -> TimeInterval {
+  ProcessInfo.processInfo.systemUptime
 }
 
 /// Erreur métier remontée à JS comme rejet de promesse avec un code stable.

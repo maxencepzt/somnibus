@@ -35,8 +35,12 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
     manager.authorizationStatus
   }
 
-  /// Démarre le suivi. Sans autorisation, émet `permissionRevoked` et ne démarre rien.
+  /// Démarre le suivi. Idempotent : un suivi déjà actif (et sa `CLBackgroundActivitySession`)
+  /// est conservé tel quel. Sans autorisation, émet `permissionRevoked` et ne démarre rien.
   func start() {
+    guard !isRunning else {
+      return
+    }
     let status = manager.authorizationStatus
     guard status == .authorizedAlways || status == .authorizedWhenInUse else {
       onError?(TrackingError(
@@ -134,11 +138,13 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
   nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
     MainActor.assumeIsolated {
       guard isRunning else { return }
-      let code = (error as? CLError)?.code
+      // Lecture du code via NSError : ne dépend pas de la forme du type CLError dans le SDK.
+      let nsError = error as NSError
+      let code: CLError.Code? = nsError.domain == kCLErrorDomain ? CLError.Code(rawValue: nsError.code) : nil
       switch code {
-      case .denied:
+      case .some(.denied):
         onError?(TrackingError(code: .permissionRevoked, message: "Localisation refusée par le système."))
-      case .locationUnknown:
+      case .some(.locationUnknown):
         // Transitoire (sous terre notamment) : CoreLocation continue d'essayer. On le signale
         // au plus une fois par minute.
         let now = Date()

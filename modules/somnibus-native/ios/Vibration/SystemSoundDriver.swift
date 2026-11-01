@@ -58,7 +58,7 @@ final class SystemSoundDriver: VibrationDriver {
     }
     let segment = spec.segments[index]
     let duration = max(0, segment.durationMs) / 1000
-    let end = Date().addingTimeInterval(duration)
+    let end = monotonicSeconds() + duration
     if spec.effectiveAmplitude(segment) < Self.amplitudeThreshold || duration <= 0 {
       timers.schedule(after: duration) { [weak self] in
         self?.runSegment(index + 1, generation: generation)
@@ -68,7 +68,7 @@ final class SystemSoundDriver: VibrationDriver {
     }
   }
 
-  private func pulse(until end: Date, next: Int, generation: UInt64) {
+  private func pulse(until end: TimeInterval, next: Int, generation: UInt64) {
     guard generation == self.generation else {
       return
     }
@@ -89,13 +89,13 @@ final class SystemSoundDriver: VibrationDriver {
     }
   }
 
-  private func pulseFinished(token: UInt64, end: Date, next: Int, generation: UInt64) {
+  private func pulseFinished(token: UInt64, end: TimeInterval, next: Int, generation: UInt64) {
     // Le premier des deux (complétion ou chien de garde) consomme le jeton.
     guard token == pulseToken, generation == self.generation else {
       return
     }
     pulseToken &+= 1
-    let remaining = end.timeIntervalSinceNow
+    let remaining = end - monotonicSeconds()
     if remaining > Self.pulseSeconds * 0.5 {
       pulse(until: end, next: next, generation: generation)
     } else {

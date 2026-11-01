@@ -91,7 +91,7 @@ final class BenchRunner: NSObject, CLLocationManagerDelegate {
       Log.bench.info("Maintien en vie : localisation + CLBackgroundActivitySession")
     } else {
       do {
-        try audioSession.acquire(Self.keepAliveOwner, mixable: true)
+        try audioSession.acquire(Self.keepAliveOwner, usage: .keepAlive)
         soundPlayer.startSilentLoop(owner: Self.keepAliveOwner)
         audioKeepAlive = true
         Log.bench.info("Maintien en vie : session audio silencieuse (localisation non autorisée)")
