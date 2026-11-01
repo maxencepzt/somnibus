@@ -49,6 +49,10 @@ final class AlarmEngine {
     program != nil
   }
 
+  /// Incrémenté à chaque `play` : permet au banc d'essai de savoir si l'alarme en cours est
+  /// toujours la sienne.
+  private(set) var playGeneration: UInt64 = 0
+
   // MARK: - Alarme
 
   /// Joue le programme ; remplace une alarme en cours (sans émettre `stopped`).
@@ -61,6 +65,7 @@ final class AlarmEngine {
       Log.alarm.error("Programme d'alarme vide : ignoré")
       return
     }
+    playGeneration &+= 1
     self.program = program
     self.steps = steps
     self.forcedDriver = forcedDriver
