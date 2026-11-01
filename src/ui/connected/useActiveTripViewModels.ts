@@ -122,7 +122,7 @@ export function useTripInProgressViewModel(): TripInProgressViewModel {
       signal: signalOf(active.progress.lastFix),
       undoVisible: undoVisible && active.phase === 'riding',
       onUndo: () => void trip.cancel(),
-      simulated: tracking.currentSource === 'simulated',
+      simulated: tracking.activeSource === 'simulated',
       issues: issues.map((issue) =>
         tripIssueView(issue, active.phase === 'riding' ? active.safetyNetAt : null),
       ),

@@ -23,6 +23,9 @@ describe('SwitchableTripTracker', () => {
     await tracker.start(session);
     expect(simulated.session).not.toBeNull();
     expect(device.session).toBeNull();
+    tracker.use('device');
+    expect(tracker.activeSource).toBe('simulated');
+    expect(tracker.currentSource).toBe('device');
 
     device.fixes.emit(fix(1));
     simulated.fixes.emit(fix(2));

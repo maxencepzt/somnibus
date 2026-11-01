@@ -17,6 +17,7 @@ export type TrackingSource = 'device' | 'simulated';
  */
 export class SwitchableTripTracker implements TripTracker {
   private source: TrackingSource = 'device';
+  private activeSourceValue: TrackingSource = 'device';
   private active: TripTracker;
 
   constructor(
@@ -26,8 +27,14 @@ export class SwitchableTripTracker implements TripTracker {
     this.active = device;
   }
 
+  /** Source choisie pour le prochain trajet. */
   get currentSource(): TrackingSource {
     return this.source;
+  }
+
+  /** Source du trajet en cours (figée à son démarrage). */
+  get activeSource(): TrackingSource {
+    return this.activeSourceValue;
   }
 
   use(source: TrackingSource): void {
@@ -35,6 +42,7 @@ export class SwitchableTripTracker implements TripTracker {
   }
 
   start(session: TrackingSession): Promise<void> {
+    this.activeSourceValue = this.source;
     this.active = this.source === 'device' ? this.device : this.simulated;
     return this.active.start(session);
   }
@@ -46,6 +54,7 @@ export class SwitchableTripTracker implements TripTracker {
   /** Seul le vrai traceur persiste un trajet. */
   restore(): Promise<RestoredTrip | null> {
     this.active = this.device;
+    this.activeSourceValue = 'device';
     return this.device.restore();
   }
 
