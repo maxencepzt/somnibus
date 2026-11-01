@@ -7,101 +7,119 @@ import Foundation
 /// dans la zone, iOS relance l'app en arrière-plan. Il faut alors recréer un `CLMonitor` du
 /// même nom au lancement (SomnibusCore.bootstrap) et itérer `events` pour recevoir l'événement.
 ///
-/// Une seule instance de `CLMonitor` par nom et par processus : on la garde pour toute la vie
-/// du processus et on se contente d'ajouter / retirer la condition.
+/// - Une seule instance de `CLMonitor` par processus, et une seule tâche d'écoute de `events`,
+///   créée avec elle et jamais annulée : les trajets successifs ajoutent / retirent seulement
+///   la condition.
+/// - Les opérations (enregistrer, retirer, reprendre) sont exécutées strictement dans l'ordre
+///   des appels, chacune attendant la précédente : un `stopTrip` suivi d'un `startTrip`
+///   rapprochés ne peuvent pas s'entrelacer.
+/// - Seules les API d'origine de CLMonitor (iOS 17) sont utilisées : état de l'événement,
+///   identifiants, enregistrement. Pas de propriétés de diagnostic.
 @MainActor
 final class GeofenceMonitor {
   static let monitorName = "somnibus.wakeStation"
   static let conditionId = "wakeStation"
 
   private var monitor: CLMonitor?
-  private var monitorTask: Task<CLMonitor, Never>?
+  private var lastOperation: Task<Void, Never>?
   private var eventsTask: Task<Void, Never>?
   private var reportedUnavailable = false
+
+  /// Zone actuellement enregistrée par nous (nil : aucune).
+  private(set) var currentFence: Geofence?
 
   /// Entrée dans la zone (date de l'événement système).
   var onEnter: ((Date) -> Void)?
   var onError: ((TrackingError) -> Void)?
 
   /// Enregistre (ou remplace) la zone surveillée.
-  func start(_ fence: Geofence) async {
-    reportedUnavailable = false
-    let monitor = await obtainMonitor()
-    await monitor.remove(Self.conditionId)
-    let condition = CLMonitor.CircularGeographicCondition(
-      center: CLLocationCoordinate2D(latitude: fence.latitude, longitude: fence.longitude),
-      radius: fence.radiusMeters
-    )
-    // « assuming: .unsatisfied » : si l'on est déjà dans la zone, un événement « satisfied »
-    // arrivera aussitôt.
-    await monitor.add(condition, identifier: Self.conditionId, assuming: .unsatisfied)
-    listen(to: monitor)
-    Log.trip.info("Géorepérage enregistré (rayon \(fence.radiusMeters) m)")
-  }
-
-  /// Au lancement (y compris relance en arrière-plan) : recrée le moniteur, réenregistre la
-  /// zone si le système l'a perdue, et reprend l'écoute des événements en attente.
-  func resume(_ fence: Geofence) async {
-    let monitor = await obtainMonitor()
-    let identifiers = await monitor.identifiers
-    if !identifiers.contains(Self.conditionId) {
-      await start(fence)
-      return
-    }
-    listen(to: monitor)
-    // Filet supplémentaire : si le dernier état connu est déjà « dans la zone », on le traite
-    // (l'événement a pu être livré pendant que l'app n'écoutait pas).
-    if let record = await monitor.record(for: Self.conditionId), record.lastEvent.state == .satisfied {
-      onEnter?(record.lastEvent.date)
-    }
-    Log.trip.info("Géorepérage repris au lancement")
-  }
-
-  func stop() async {
-    eventsTask?.cancel()
-    eventsTask = nil
-    if let monitor = await existingMonitor() {
+  func register(_ fence: Geofence) async {
+    await enqueue { [weak self] monitor in
+      guard let self else { return }
       await monitor.remove(Self.conditionId)
+      await monitor.add(Self.condition(for: fence), identifier: Self.conditionId, assuming: .unsatisfied)
+      self.currentFence = fence
+      self.reportedUnavailable = false
+      Log.trip.info("Géorepérage enregistré (rayon \(fence.radiusMeters) m)")
     }
-    Log.trip.info("Géorepérage retiré")
+  }
+
+  /// Au lancement (y compris relance en arrière-plan) ou à la restauration d'un trajet par JS :
+  /// garde la condition si le système l'a encore (sans la réinitialiser), sinon la réenregistre.
+  /// Si le dernier état connu est « dans la zone », il est signalé.
+  func ensureRegistered(_ fence: Geofence) async {
+    await enqueue { [weak self] monitor in
+      guard let self else { return }
+      let identifiers = await monitor.identifiers
+      if !identifiers.contains(Self.conditionId) {
+        await monitor.add(Self.condition(for: fence), identifier: Self.conditionId, assuming: .unsatisfied)
+        self.currentFence = fence
+        self.reportedUnavailable = false
+        Log.trip.info("Géorepérage réenregistré")
+        return
+      }
+      self.currentFence = fence
+      if let record = await monitor.record(for: Self.conditionId), record.lastEvent.state == .satisfied {
+        // L'événement a pu être livré pendant que l'app n'écoutait pas.
+        self.onEnter?(record.lastEvent.date)
+      }
+      Log.trip.info("Géorepérage repris")
+    }
+  }
+
+  /// Retire la zone (fin de trajet, ou zone orpheline trouvée au lancement). Idempotent.
+  func unregister() async {
+    await enqueue { [weak self] monitor in
+      self?.currentFence = nil
+      await monitor.remove(Self.conditionId)
+      Log.trip.info("Géorepérage retiré")
+    }
   }
 
   // MARK: - Privé
 
-  private func existingMonitor() async -> CLMonitor? {
+  private static func condition(for fence: Geofence) -> CLMonitor.CircularGeographicCondition {
+    CLMonitor.CircularGeographicCondition(
+      center: CLLocationCoordinate2D(latitude: fence.latitude, longitude: fence.longitude),
+      radius: fence.radiusMeters
+    )
+  }
+
+  /// Exécute `operation` après toutes les opérations demandées avant elle.
+  private func enqueue(_ operation: @escaping @MainActor (CLMonitor) async -> Void) async {
+    let previous = lastOperation
+    let task = Task { @MainActor [weak self] in
+      await previous?.value
+      guard let self else { return }
+      let monitor = await self.obtainMonitor()
+      await operation(monitor)
+    }
+    lastOperation = task
+    await task.value
+  }
+
+  /// Appelée uniquement depuis la file d'opérations : pas de création concurrente.
+  private func obtainMonitor() async -> CLMonitor {
     if let monitor {
       return monitor
     }
-    if let monitorTask {
-      return await monitorTask.value
-    }
-    return nil
-  }
-
-  private func obtainMonitor() async -> CLMonitor {
-    if let existing = await existingMonitor() {
-      return existing
-    }
-    let task = Task { await CLMonitor(Self.monitorName) }
-    monitorTask = task
-    let created = await task.value
+    let created = await CLMonitor(Self.monitorName)
     monitor = created
-    monitorTask = nil
+    startListening(to: created)
     return created
   }
 
-  private func listen(to monitor: CLMonitor) {
+  /// Une seule écoute pour toute la vie du processus.
+  private func startListening(to monitor: CLMonitor) {
     guard eventsTask == nil else {
       return
     }
-    eventsTask = Task { [weak self] in
+    eventsTask = Task { @MainActor [weak self] in
       do {
         for try await event in await monitor.events {
-          if Task.isCancelled {
-            break
-          }
           self?.handle(event)
         }
+        Log.trip.error("Flux d'événements CLMonitor terminé")
       } catch {
         self?.reportUnavailable("Flux d'événements CLMonitor interrompu : \(error.localizedDescription)")
       }
@@ -112,21 +130,20 @@ final class GeofenceMonitor {
     guard event.identifier == Self.conditionId else {
       return
     }
-    if event.authorizationDenied || event.authorizationDeniedGlobally || event.authorizationRestricted {
-      reportUnavailable("Géorepérage impossible : localisation non autorisée.")
-    } else if event.conditionLimitExceeded {
-      reportUnavailable("Géorepérage impossible : trop de zones surveillées sur l'appareil.")
-    } else if event.conditionUnsupported {
-      reportUnavailable("Géorepérage non pris en charge sur cet appareil.")
-    } else if event.persistenceUnavailable {
-      reportUnavailable("Géorepérage non persistant : l'app ne sera pas relancée à l'arrivée.")
-    } else if event.insufficientlyInUse {
-      reportUnavailable("Géorepérage en attente : iOS considère l'app comme insuffisamment utilisée.")
-    }
-
     Log.trip.info("Événement géorepérage : état \(String(describing: event.state), privacy: .public)")
-    if event.state == .satisfied {
-      onEnter?(event.date)
+    switch event.state {
+    case .satisfied:
+      if currentFence != nil {
+        onEnter?(event.date)
+      }
+    case .unmonitored:
+      // iOS ne surveille plus la zone (autorisation, limite de zones, condition non prise en
+      // charge…). Ignoré si c'est nous qui venons de la retirer.
+      if currentFence != nil {
+        reportUnavailable("iOS ne surveille plus la zone de l'arrêt : l'app ne sera pas relancée à l'arrivée.")
+      }
+    default:
+      break
     }
   }
 
