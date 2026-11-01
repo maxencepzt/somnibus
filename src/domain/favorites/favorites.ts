@@ -77,14 +77,15 @@ export function markFavoriteUsed(favorite: Favorite, now: EpochMs): Favorite {
 
 /**
  * Renumérote les favoris selon la liste d'identifiants (0, 1, 2…).
- * Identifiants inconnus ignorés ; favoris absents de la liste placés après, dans leur ordre actuel.
+ * Identifiants inconnus ignorés, doublons comptés une fois ; favoris absents de la liste placés après, dans leur ordre actuel.
  */
 export function reorderFavorites(
   favorites: readonly Favorite[],
   ids: readonly string[],
 ): readonly Favorite[] {
   const byId = new Map(favorites.map((f) => [f.id, f]));
-  const listed = ids.flatMap((id) => {
+  // Un identifiant répété ne compte qu'à sa première place.
+  const listed = [...new Set(ids)].flatMap((id) => {
     const f = byId.get(id);
     return f === undefined ? [] : [f];
   });
