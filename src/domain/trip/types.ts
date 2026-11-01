@@ -19,6 +19,12 @@ export interface TripProgress {
   /** Index dans plan.stops de la dernière station atteinte ou dépassée (0 = origine). */
   readonly reachedIndex: number;
   readonly lastFix: LocationFix | null;
+  /** Ajout : position fractionnaire le long de plan.stops (2.4 = entre les index 2 et 3), ≥ reachedIndex. */
+  readonly position?: number;
+  /** Ajout : instant retenu pour la dernière position acceptée (min de son horodatage et de sa réception). */
+  readonly lastFixAt?: EpochMs;
+  /** Ajout : avance improbable vue une fois, en attente d'une deuxième position qui la confirme. */
+  readonly pendingIndex?: number;
 }
 
 export type TripState =
@@ -42,6 +48,8 @@ export type TripState =
       readonly trigger: AlarmTrigger;
       /** Les écouteurs ont disparu pendant l'alarme : vibration seule. */
       readonly headphonesLost: boolean;
+      /** Ajout : le lecteur n'a pas pu jouer l'alarme ; le filet natif a été avancé. */
+      readonly playbackFailed?: boolean;
     }
   | {
       readonly phase: 'awake';
@@ -66,7 +74,12 @@ export type TripEvent =
       readonly alarming: boolean;
       readonly now: EpochMs;
     }
-  | { readonly type: 'LOCATION'; readonly fix: LocationFix }
+  | {
+      readonly type: 'LOCATION';
+      readonly fix: LocationFix;
+      /** Ajout : heure de réception (horloge de l'app), fait foi pour l'ordre et les calculs de temps. */
+      readonly receivedAt?: EpochMs;
+    }
   | { readonly type: 'TICK'; readonly now: EpochMs }
   | {
       readonly type: 'NATIVE_ALARM';
@@ -77,7 +90,13 @@ export type TripEvent =
   | { readonly type: 'ACKNOWLEDGE'; readonly now: EpochMs }
   | { readonly type: 'CANCEL'; readonly now: EpochMs }
   /** Retour à l'accueil après 'awake' ou 'cancelled'. */
-  | { readonly type: 'RESET' };
+  | { readonly type: 'RESET' }
+  /** Ajout : le lecteur JS joue effectivement l'alarme (le filet natif peut être annulé). */
+  | { readonly type: 'ALARM_STARTED'; readonly now: EpochMs }
+  /** Ajout : le lecteur JS n'a pas pu jouer l'alarme. */
+  | { readonly type: 'ALARM_FAILED'; readonly now: EpochMs }
+  /** Ajout : le suivi n'a pas pu démarrer. */
+  | { readonly type: 'TRACKING_FAILED'; readonly now: EpochMs };
 
 /** Ce qu'affichent la Live Activity (iOS) et la notification persistante (Android). */
 export interface TripStatus {
