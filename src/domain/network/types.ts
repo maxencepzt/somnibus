@@ -1,6 +1,10 @@
 import type { GeoPoint } from '../geo/types';
 
-/** Zone d'arrêt IDFM (regroupement des quais), ex. "IDFM:71517". */
+/**
+ * Gare : zone d'arrêt parente IDFM telle qu'elle figure dans `parent_station` du GTFS
+ * (format exact à vérifier au premier passage du script). La fixture de démonstration utilise
+ * les zones de correspondance du référentiel des gares, ex. "IDFM:71517".
+ */
 export type StationId = string;
 
 /** Ligne IDFM, ex. "IDFM:C01371". */
