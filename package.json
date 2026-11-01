@@ -62,7 +62,8 @@
     "test:coverage": "jest --selectProjects domain --coverage",
     "validate": "npm run typecheck && npm run lint && npm run format:check && npm test",
     "prepare": "husky",
-    "gtfs": "tsx scripts/gtfs/build-network.ts"
+    "gtfs": "tsx scripts/gtfs/build-network.ts",
+    "postinstall": "node scripts/data/ensure-network.js"
   },
   "private": true,
   "engines": {

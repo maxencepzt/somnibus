@@ -45,3 +45,6 @@ coverage/
 
 # worktrees des sous-agents
 .worktrees/
+
+# réseau généré (npm run gtfs) ou copié depuis la fixture
+assets/data/network.json

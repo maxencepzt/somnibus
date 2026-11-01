@@ -71,6 +71,14 @@ module.exports = defineConfig([
       'modules/*/plugin/**/*.js',
       'modules/*/app.plugin.js',
     ],
+    languageOptions: {
+      globals: {
+        __dirname: 'readonly',
+        require: 'readonly',
+        module: 'writable',
+        process: 'readonly',
+      },
+    },
     rules: { '@typescript-eslint/no-require-imports': 'off' },
   },
   prettier,
